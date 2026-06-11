@@ -24,24 +24,24 @@ const USER_TYPES = [
     title: 'Employer',
     sub: 'Yard owner · Breeder · Competition Stable',
     description: 'Post positions and find the right people.',
-    route: null,
-    available: false,
+    route: '/(onboarding)/employer',
+    available: true,
   },
   {
     key: 'organiser',
     title: 'Event Organiser',
     sub: 'Clinics & Competitions',
     description: 'Build your crew for your next event.',
-    route: null,
-    available: false,
+    route: '/(onboarding)/organiser',
+    available: true,
   },
   {
     key: 'jobseeker',
     title: 'Jobseeker',
     sub: 'Looking for a position',
     description: 'Find full-time, seasonal or freelance work.',
-    route: null,
-    available: false,
+    route: '/(onboarding)/jobseeker',
+    available: true,
   },
 ];
 
@@ -91,7 +91,7 @@ export default function UserTypeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0e14',
+    backgroundColor: '#FFFFFF',
   },
   backBtn: {
     paddingHorizontal: 20,
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   backText: {
-    color: 'rgba(255,255,255,0.45)',
+    color: '#999999',
     fontSize: 15,
   },
   header: {
@@ -110,24 +110,24 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#111111',
     letterSpacing: -0.5,
     marginBottom: 6,
   },
   sub: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.38)',
+    color: '#999999',
   },
   list: {
     paddingHorizontal: 16,
   },
   card: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 18,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -138,18 +138,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 3,
   },
   cardSub: {
-    color: 'rgba(255,255,255,0.38)',
+    color: '#999999',
     fontSize: 12,
     marginBottom: 6,
   },
   cardDesc: {
-    color: 'rgba(255,255,255,0.58)',
+    color: '#666666',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -158,11 +158,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   arrow: {
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 20,
   },
   soon: {
-    color: 'rgba(255,255,255,0.28)',
+    color: '#CCCCCC',
     fontSize: 9,
     letterSpacing: 1.5,
     fontWeight: '700',

@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -9,75 +10,19 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { supabase } from '../../lib/supabase';
 
-const professionals = [
-  {
-    id: 1,
-    name: 'Emma Vandenberghe',
-    role: 'Freelance Show Groom',
-    category: 'Grooms',
-    location: 'Wellington, FL',
-    availability: 'Available now',
-    contract: 'Freelance',
-    rating: '4.9',
-    photo: 'https://randomuser.me/api/portraits/women/44.jpg',
-  },
-  {
-    id: 2,
-    name: 'Mark Davies',
-    role: 'Equine Physiotherapist',
-    category: 'Physios',
-    location: 'Oudsbergen, BE',
-    availability: 'Available this week',
-    contract: 'Freelance',
-    rating: '5.0',
-    photo: 'https://randomuser.me/api/portraits/men/32.jpg',
-  },
-  {
-    id: 3,
-    name: 'Anouk Peters',
-    role: 'Equine Osteopath',
-    category: 'Physios',
-    location: 'Eindhoven, NL',
-    availability: 'Available this week',
-    contract: 'Freelance',
-    rating: '4.8',
-    photo: 'https://randomuser.me/api/portraits/women/68.jpg',
-  },
-  {
-    id: 4,
-    name: 'Jan Claes',
-    role: 'Farrier',
-    category: 'Farriers',
-    location: 'Limburg, BE',
-    availability: 'Available now',
-    contract: 'Freelance',
-    rating: '4.7',
-    photo: 'https://randomuser.me/api/portraits/men/75.jpg',
-  },
-  {
-    id: 5,
-    name: 'Sophie Martens',
-    role: 'Show Rider',
-    category: 'Riders',
-    location: 'Mechelen, BE',
-    availability: 'Available now',
-    contract: 'Seasonal',
-    rating: '4.6',
-    photo: 'https://randomuser.me/api/portraits/women/57.jpg',
-  },
-  {
-    id: 6,
-    name: 'Tom Janssen',
-    role: 'Horse Truck Driver',
-    category: 'Drivers',
-    location: 'Antwerp, BE',
-    availability: 'Available this week',
-    contract: 'Freelance',
-    rating: '4.9',
-    photo: 'https://randomuser.me/api/portraits/men/22.jpg',
-  },
-];
+type Professional = {
+  id: string;
+  name: string;
+  role: string;
+  category: string;
+  location: string;
+  availability: string;
+  availableNow: boolean;
+  rating: string;
+  photo: string;
+};
 
 const CATEGORIES = ['All', 'Grooms', 'Physios', 'Farriers', 'Riders', 'Drivers'];
 const AVAILABILITY_OPTIONS = ['Available now', 'Available this week', 'By arrangement'];
@@ -91,6 +36,31 @@ export default function SearchScreen() {
   const [availability, setAvailability] = useState('');
   const [contract, setContract] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase
+      .from('professionals')
+      .select('id, name, role, category, location, availability, photo_url, rating')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) {
+          setProfessionals(data.map((p) => ({
+            id: p.id,
+            name: p.name ?? '',
+            role: p.role ?? '',
+            category: p.category ?? '',
+            location: p.location ?? '',
+            availability: p.availability ?? '',
+            availableNow: p.availability === 'Available now',
+            rating: p.rating ? String(p.rating) : '—',
+            photo: p.photo_url ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name ?? 'P')}&background=111111&color=fff&size=128`,
+          })));
+        }
+        setLoading(false);
+      });
+  }, []);
 
   const activeFilterCount = [location, availability, contract].filter(Boolean).length;
 
@@ -116,18 +86,16 @@ export default function SearchScreen() {
 
   return (
     <View style={s.container}>
-      {/* Header */}
       <View style={s.header}>
         <Text style={s.headerLabel}>SEARCH</Text>
       </View>
 
-      {/* Search bar */}
       <View style={s.searchWrap}>
         <Text style={s.searchIcon}>🔍</Text>
         <TextInput
           style={s.searchInput}
           placeholder="Name, role, location..."
-          placeholderTextColor="rgba(255,255,255,0.22)"
+          placeholderTextColor="#BBBBBB"
           value={query}
           onChangeText={setQuery}
           returnKeyType="search"
@@ -139,7 +107,6 @@ export default function SearchScreen() {
         )}
       </View>
 
-      {/* Category chips */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -155,7 +122,6 @@ export default function SearchScreen() {
         ))}
       </ScrollView>
 
-      {/* Results count + filter toggle */}
       <View style={s.resultsRow}>
         <Text style={s.resultsLabel}>
           {results.length} {results.length === 1 ? 'RESULT' : 'RESULTS'}
@@ -170,7 +136,6 @@ export default function SearchScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Filter panel */}
       {filtersOpen && (
         <View style={s.filterPanel}>
           <View style={s.filterSection}>
@@ -178,7 +143,7 @@ export default function SearchScreen() {
             <TextInput
               style={s.filterInput}
               placeholder="e.g. Belgium, Limburg"
-              placeholderTextColor="rgba(255,255,255,0.18)"
+              placeholderTextColor="#BBBBBB"
               value={location}
               onChangeText={setLocation}
             />
@@ -224,9 +189,12 @@ export default function SearchScreen() {
         </View>
       )}
 
-      {/* Results */}
       <ScrollView style={s.results} showsVerticalScrollIndicator={false}>
-        {results.length === 0 ? (
+        {loading ? (
+          <View style={s.empty}>
+            <ActivityIndicator color="#111111" />
+          </View>
+        ) : results.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyTitle}>No results</Text>
             <Text style={s.emptySub}>Try broadening your search or adjusting the filters.</Text>
@@ -236,16 +204,24 @@ export default function SearchScreen() {
             <TouchableOpacity
               key={p.id}
               style={s.card}
-              onPress={() => router.push(`/professional/${p.id}` as any)}
-              activeOpacity={0.75}>
+              onPress={() => router.push({ pathname: '/professional/[id]', params: { id: String(p.id), from: 'search' } } as any)}
+              activeOpacity={0.8}>
               <Image source={{ uri: p.photo }} style={s.photo} />
               <View style={s.cardInfo}>
-                <Text style={s.name}>{p.name}</Text>
+                <View style={s.nameRow}>
+                  <Text style={s.name} numberOfLines={1}>{p.name}</Text>
+                  <View style={s.verifiedBadge}>
+                    <Text style={s.verifiedText}>✓ Verified</Text>
+                  </View>
+                </View>
                 <Text style={s.role}>{p.role}</Text>
                 <Text style={s.cardLocation}>📍 {p.location}</Text>
                 <View style={s.cardBottom}>
-                  <View style={s.badge}>
-                    <Text style={s.badgeText}>{p.availability}</Text>
+                  <View style={s.availRow}>
+                    <View style={[s.dot, { backgroundColor: p.availableNow ? '#16A34A' : '#D97706' }]} />
+                    <Text style={[s.availText, { color: p.availableNow ? '#16A34A' : '#D97706' }]}>
+                      {p.availability}
+                    </Text>
                   </View>
                   <Text style={s.rating}>★ {p.rating}</Text>
                 </View>
@@ -260,45 +236,40 @@ export default function SearchScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0e14', paddingTop: 60 },
+  container: { flex: 1, backgroundColor: '#F5F5F5', paddingTop: 60 },
 
   header: { paddingHorizontal: 20, marginBottom: 16 },
-  headerLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 3,
-    color: 'rgba(255,255,255,0.32)',
-  },
+  headerLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 3, color: '#AAAAAA' },
 
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     marginHorizontal: 16,
     paddingHorizontal: 14,
     paddingVertical: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
     marginBottom: 14,
   },
   searchIcon: { fontSize: 14, marginRight: 8 },
-  searchInput: { flex: 1, color: '#FFFFFF', fontSize: 15 },
-  clearBtn: { color: 'rgba(255,255,255,0.3)', fontSize: 15, paddingLeft: 8 },
+  searchInput: { flex: 1, color: '#111111', fontSize: 15 },
+  clearBtn: { color: '#BBBBBB', fontSize: 15, paddingLeft: 8 },
 
   chipsRow: { paddingLeft: 16, marginBottom: 14, flexGrow: 0 },
   chip: {
-    backgroundColor: '#141720',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 7,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
   },
-  chipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  chipText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '500' },
-  chipTextActive: { color: '#0a0e14', fontWeight: '700' },
+  chipActive: { backgroundColor: '#111111', borderColor: '#111111' },
+  chipText: { color: '#666666', fontSize: 12, fontWeight: '500' },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
 
   resultsRow: {
     flexDirection: 'row',
@@ -307,72 +278,60 @@ const s = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 10,
   },
-  resultsLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: 'rgba(255,255,255,0.32)',
-  },
+  resultsLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 2, color: '#AAAAAA' },
   filterToggle: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: '#141720',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  filterToggleActive: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EBEBEB',
   },
-  filterToggleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
-  },
-  filterToggleTextActive: { color: '#0a0e14' },
+  filterToggleActive: { backgroundColor: '#111111', borderColor: '#111111' },
+  filterToggleText: { fontSize: 12, fontWeight: '600', color: '#666666' },
+  filterToggleTextActive: { color: '#FFFFFF' },
 
   filterPanel: {
     marginHorizontal: 16,
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
   },
   filterSection: { marginBottom: 18 },
   filterLabel: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 2,
-    color: 'rgba(255,255,255,0.32)',
+    color: '#AAAAAA',
     marginBottom: 10,
   },
   filterInput: {
-    backgroundColor: '#141720',
+    backgroundColor: '#F5F5F5',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
   },
   filterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filterChip: {
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: '#141720',
+    backgroundColor: '#F5F5F5',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
   },
-  filterChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  filterChipText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '500' },
-  filterChipTextActive: { color: '#0a0e14', fontWeight: '700' },
+  filterChipActive: { backgroundColor: '#111111', borderColor: '#111111' },
+  filterChipText: { color: '#666666', fontSize: 12, fontWeight: '500' },
+  filterChipTextActive: { color: '#FFFFFF', fontWeight: '700' },
   clearFilters: {
-    color: 'rgba(255,255,255,0.35)',
+    color: '#999999',
     fontSize: 12,
     textDecorationLine: 'underline',
     textAlign: 'right',
@@ -380,37 +339,36 @@ const s = StyleSheet.create({
 
   results: { flex: 1, paddingHorizontal: 16 },
   card: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
     flexDirection: 'row',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#EBEBEB',
   },
   photo: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
   cardInfo: { flex: 1 },
-  name: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  role: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginBottom: 4 },
-  cardLocation: { color: 'rgba(255,255,255,0.35)', fontSize: 11, marginBottom: 8 },
-  cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  badge: {
-    backgroundColor: 'rgba(74,222,128,0.1)',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  nameRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2, gap: 6 },
+  name: { color: '#111111', fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  verifiedBadge: {
+    backgroundColor: '#F0F9FF',
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     borderWidth: 1,
-    borderColor: 'rgba(74,222,128,0.2)',
+    borderColor: '#BAE6FD',
   },
-  badgeText: { color: '#4ade80', fontSize: 10, fontWeight: '600' },
-  rating: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  verifiedText: { color: '#0369A1', fontSize: 9, fontWeight: '700' },
+  role: { color: '#666666', fontSize: 12, marginBottom: 4 },
+  cardLocation: { color: '#999999', fontSize: 11, marginBottom: 8 },
+  cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  availRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  availText: { fontSize: 11, fontWeight: '600' },
+  rating: { color: '#D97706', fontSize: 13, fontWeight: '700' },
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyTitle: { color: 'rgba(255,255,255,0.5)', fontSize: 17, fontWeight: '700', marginBottom: 8 },
-  emptySub: {
-    color: 'rgba(255,255,255,0.28)',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
+  emptyTitle: { color: '#999999', fontSize: 17, fontWeight: '700', marginBottom: 8 },
+  emptySub: { color: '#BBBBBB', fontSize: 13, textAlign: 'center', lineHeight: 20 },
 });

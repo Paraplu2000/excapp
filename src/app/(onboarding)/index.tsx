@@ -23,11 +23,14 @@ export default function WelcomeScreen() {
         <View style={styles.bottom}>
           <TouchableOpacity
             style={styles.btnPrimary}
-            onPress={() => router.push('/(onboarding)/user-type' as any)}
+            onPress={() => router.push('/(onboarding)/signup' as any)}
             activeOpacity={0.85}>
             <Text style={styles.btnPrimaryText}>Get started</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.btnGhost} activeOpacity={0.6}>
+          <TouchableOpacity
+            style={styles.btnGhost}
+            onPress={() => router.push('/(onboarding)/login' as any)}
+            activeOpacity={0.6}>
             <Text style={styles.btnGhostText}>Already have an account</Text>
           </TouchableOpacity>
         </View>
@@ -39,7 +42,7 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0e14',
+    backgroundColor: '#FFFFFF',
   },
   inner: {
     flex: 1,
@@ -52,13 +55,13 @@ const styles = StyleSheet.create({
   logo: {
     fontSize: 72,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: '#111111',
     letterSpacing: -3,
     lineHeight: 70,
   },
   logoSub: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.28)',
+    color: '#BBBBBB',
     letterSpacing: 4.5,
     marginTop: 4,
   },
@@ -68,13 +71,13 @@ const styles = StyleSheet.create({
   tagline: {
     fontSize: 34,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#111111',
     lineHeight: 40,
     letterSpacing: -0.8,
   },
   taglineSub: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.38)',
+    color: '#999999',
     marginTop: 18,
     lineHeight: 21,
   },
@@ -83,13 +86,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   btnPrimary: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderRadius: 14,
     paddingVertical: 17,
     alignItems: 'center',
   },
   btnPrimaryText: {
-    color: '#0a0e14',
+    color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 16,
     letterSpacing: 0.2,
@@ -99,7 +102,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   btnGhostText: {
-    color: 'rgba(255,255,255,0.38)',
+    color: '#AAAAAA',
     fontSize: 14,
   },
 });

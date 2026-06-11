@@ -1,89 +1,276 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  Modal,
+  PanResponder,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import ProfessionalMap from '../../components/professional-map';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/auth';
 
-const professionals = [
-  {
-    id: 1,
-    name: 'Emma Vandenberghe',
-    role: 'Freelance Show Groom',
-    category: 'Grooms',
-    location: 'Wellington, FL',
-    availability: 'Available now',
-    rating: '4.9',
-    photo: 'https://randomuser.me/api/portraits/women/44.jpg',
-    coordinate: { latitude: 26.6589, longitude: -80.2420 },
-  },
-  {
-    id: 2,
-    name: 'Mark Davies',
-    role: 'Equine Physiotherapist',
-    category: 'Physios',
-    location: 'Oudsbergen, BE',
-    availability: 'Available this week',
-    rating: '5.0',
-    photo: 'https://randomuser.me/api/portraits/men/32.jpg',
-    coordinate: { latitude: 51.0522, longitude: 5.4697 },
-  },
-  {
-    id: 3,
-    name: 'Anouk Peters',
-    role: 'Equine Osteopath',
-    category: 'Physios',
-    location: 'Eindhoven, NL',
-    availability: 'Route: BE → NL Thursday',
-    rating: '4.8',
-    photo: 'https://randomuser.me/api/portraits/women/68.jpg',
-    coordinate: { latitude: 51.4416, longitude: 5.4597 },
-    routePoints: [
-      { latitude: 51.0522, longitude: 5.4697 },
-      { latitude: 51.2400, longitude: 5.5100 },
-      { latitude: 51.4416, longitude: 5.4597 },
-    ],
-  },
-  {
-    id: 4,
-    name: 'Jan Claes',
-    role: 'Farrier',
-    category: 'Farriers',
-    location: 'Limburg, BE',
-    availability: 'Available now',
-    rating: '4.7',
-    photo: 'https://randomuser.me/api/portraits/men/75.jpg',
-    coordinate: { latitude: 50.9665, longitude: 5.4076 },
-  },
-  {
-    id: 5,
-    name: 'Sophie Martens',
-    role: 'Show Rider',
-    category: 'Riders',
-    location: 'Mechelen, BE',
-    availability: 'Available now',
-    rating: '4.6',
-    photo: 'https://randomuser.me/api/portraits/women/57.jpg',
-    coordinate: { latitude: 51.0282, longitude: 4.4777 },
-  },
-  {
-    id: 6,
-    name: 'Tom Janssen',
-    role: 'Horse Truck Driver',
-    category: 'Drivers',
-    location: 'Antwerp, BE',
-    availability: 'Available this week',
-    rating: '4.9',
-    photo: 'https://randomuser.me/api/portraits/men/22.jpg',
-    coordinate: { latitude: 51.2194, longitude: 4.4025 },
-  },
-];
+const MAP_H = Math.round(Dimensions.get('window').height * 0.40);
+
+type Professional = {
+  id: string;
+  name: string;
+  role: string;
+  category: string;
+  location: string;
+  availability: string;
+  availableNow: boolean;
+  rating: string;
+  photo: string;
+  coordinate: { latitude: number; longitude: number } | null;
+  routePoints?: { latitude: number; longitude: number }[];
+};
+
+type Notif = {
+  id: string;
+  icon: string;
+  title: string;
+  sub: string;
+  time: string;
+  type: 'booking' | 'message';
+  bookingId?: string;
+  bookingType?: 'mine' | 'incoming';
+  conversationId?: string;
+};
 
 const chips = ['All', 'Grooms', 'Physios', 'Farriers', 'Riders', 'Drivers'];
+
+function BellIcon({ size = 22, color = '#111111' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <Path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z" />
+    </Svg>
+  );
+}
+
+function formatTimeAgo(iso: string): string {
+  if (!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function reviewToNotif(r: any): Notif | null {
+  if (!r.booking_id) return null;
+  const time = formatTimeAgo(r.created_at ?? '');
+  const sub = r.comment ? r.comment.slice(0, 70) + (r.comment.length > 70 ? '…' : '') : '';
+  return {
+    id: `review-${r.id}`,
+    icon: '⭐',
+    title: `${r.reviewer_name ?? 'Someone'} left you a ${r.rating}-star review`,
+    sub,
+    time,
+    type: 'booking',
+    bookingId: r.booking_id,
+    bookingType: 'incoming',
+  };
+}
+
+function bookingToNotif(b: any, as_: 'client' | 'professional'): Notif | null {
+  const time = formatTimeAgo(b.created_at ?? '');
+  const dateStr = b.start_date ? formatDate(b.start_date) : '';
+  const sub = [b.type, dateStr].filter(Boolean).join(' · ');
+
+  if (as_ === 'professional') {
+    if (b.status === 'Pending') return { id: `req-${b.id}`, icon: '📋', title: `New request from ${b.client_name ?? 'a client'}`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'incoming' };
+    if (b.status === 'Cancelled') return { id: `cancel-inc-${b.id}`, icon: '🚫', title: `${b.client_name ?? 'A client'} cancelled their booking`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'incoming' };
+  } else {
+    if (b.status === 'Confirmed') return { id: `conf-${b.id}`, icon: '✅', title: `${b.professional_name ?? 'Professional'} confirmed your booking`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'mine' };
+    if (b.status === 'Declined') return { id: `decl-${b.id}`, icon: '❌', title: `${b.professional_name ?? 'Professional'} declined your request`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'mine' };
+    if (b.status === 'Pending') return { id: `pend-${b.id}`, icon: '⏳', title: `Awaiting reply from ${b.professional_name ?? 'Professional'}`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'mine' };
+    if (b.status === 'Cancelled') return { id: `cancel-cl-${b.id}`, icon: '🚫', title: `Booking with ${b.professional_name ?? 'Professional'} was cancelled`, sub, time, type: 'booking', bookingId: b.id, bookingType: 'mine' };
+  }
+  return null;
+}
 
 export default function HomeScreen() {
   const [activeChip, setActiveChip] = useState('All');
   const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [notifs, setNotifs] = useState<Notif[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
   const router = useRouter();
+  const { user, professionalId, dbProfile, profile } = useAuth();
+
+  useFocusEffect(useCallback(() => { fetchProfessionals(); }, []));
+  useEffect(() => { if (!user) return; fetchNotifications(); }, [user?.id, professionalId]);
+
+  useEffect(() => {
+    if (!user) return;
+    const channels: ReturnType<typeof supabase.channel>[] = [];
+
+    if (professionalId) {
+      const ch = supabase
+        .channel(`notif-inc-${professionalId}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings', filter: `professional_id=eq.${professionalId}` },
+          (payload) => {
+            const n = bookingToNotif(payload.new as any, 'professional');
+            if (n) { setNotifs((p) => [n, ...p]); setUnread((p) => p + 1); }
+          })
+        .subscribe();
+      channels.push(ch);
+
+      const ch3 = supabase
+        .channel(`notif-reviews-${professionalId}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reviews', filter: `professional_id=eq.${professionalId}` },
+          (payload) => {
+            const n = reviewToNotif(payload.new as any);
+            if (n) { setNotifs((p) => [n, ...p]); setUnread((p) => p + 1); }
+          })
+        .subscribe();
+      channels.push(ch3);
+    }
+
+    const ch2 = supabase
+      .channel(`notif-mine-${user.id}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings', filter: `client_id=eq.${user.id}` },
+        (payload) => {
+          const n = bookingToNotif(payload.new as any, 'client');
+          if (n) {
+            setNotifs((p) => [n, ...p.filter((x) => x.bookingId !== (payload.new as any).id)]);
+            setUnread((p) => p + 1);
+          }
+        })
+      .subscribe();
+    channels.push(ch2);
+
+    const chMsgs = supabase
+      .channel(`notif-msgs-${user.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'messages',
+        filter: `sender_id=neq.${user.id}`,
+      }, async (payload) => {
+        const msg = payload.new as any;
+        const { data: conv } = await supabase
+          .from('conversations')
+          .select('id, professional_name, client_name, client_id, professional_user_id')
+          .eq('id', msg.conversation_id)
+          .maybeSingle();
+        if (!conv) return;
+        if (conv.client_id !== user.id && conv.professional_user_id !== user.id) return;
+        const senderName = user.id === conv.client_id
+          ? (conv.professional_name ?? 'Professional')
+          : (conv.client_name ?? 'Client');
+        const n: Notif = {
+          id: `msg-${msg.id}`,
+          icon: '💬',
+          title: `New message from ${senderName}`,
+          sub: String(msg.text).slice(0, 70) + (String(msg.text).length > 70 ? '…' : ''),
+          time: 'just now',
+          type: 'message',
+          conversationId: conv.id,
+        };
+        setNotifs((p) => [n, ...p.filter((x) => !(x.type === 'message' && x.conversationId === conv.id))]);
+        setUnread((p) => p + 1);
+      })
+      .subscribe();
+    channels.push(chMsgs);
+
+    return () => { channels.forEach((ch) => supabase.removeChannel(ch)); };
+  }, [user?.id, professionalId]);
+
+  async function fetchProfessionals() {
+    setLoading(true);
+    const { data } = await supabase
+      .from('professionals')
+      .select('id, name, role, category, location, availability, photo_url, rating, lat, lng, route_points')
+      .order('created_at', { ascending: false });
+    if (data) {
+      setProfessionals(data.map((p) => ({
+        id: p.id, name: p.name ?? '', role: p.role ?? '', category: p.category ?? '',
+        location: p.location ?? '', availability: p.availability ?? '',
+        availableNow: p.availability === 'Available now',
+        rating: p.rating ? String(p.rating) : '—',
+        photo: p.photo_url ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name ?? 'P')}&background=111111&color=fff&size=128`,
+        coordinate: p.lat && p.lng ? { latitude: p.lat, longitude: p.lng } : null,
+        routePoints: p.route_points ?? undefined,
+      })));
+    }
+    setLoading(false);
+  }
+
+  async function fetchNotifications() {
+    if (!user) return;
+    setNotifLoading(true);
+    const all: Notif[] = [];
+
+    const clearedKey = `notifs_cleared_${user.id}`;
+    const clearedAt = await SecureStore.getItemAsync(clearedKey);
+    const since = clearedAt ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    if (professionalId) {
+      const { data } = await supabase.from('bookings').select('*').eq('professional_id', professionalId).gte('created_at', since).order('created_at', { ascending: false }).limit(15);
+      for (const b of data ?? []) { const n = bookingToNotif(b, 'professional'); if (n) all.push(n); }
+
+      const { data: revData } = await supabase.from('reviews').select('*').eq('professional_id', professionalId).gte('created_at', since).order('created_at', { ascending: false }).limit(10);
+      for (const r of revData ?? []) { const n = reviewToNotif(r); if (n) all.push(n); }
+    }
+
+    const { data: clientBookings } = await supabase.from('bookings').select('*').eq('client_id', user.id).gte('created_at', since).order('created_at', { ascending: false }).limit(15);
+    for (const b of clientBookings ?? []) { const n = bookingToNotif(b, 'client'); if (n) all.push(n); }
+
+    // Unread message conversations
+    const [{ data: convData }, { data: reads }] = await Promise.all([
+      supabase
+        .from('conversations')
+        .select('id, professional_name, client_name, client_id, professional_user_id, last_message, last_message_at')
+        .or(`client_id.eq.${user.id},professional_user_id.eq.${user.id}`)
+        .not('last_message_at', 'is', null)
+        .order('last_message_at', { ascending: false })
+        .limit(20),
+      supabase
+        .from('conversation_reads')
+        .select('conversation_id, last_read_at')
+        .eq('user_id', user.id),
+    ]);
+    const readMap = new Map((reads ?? []).map((r: any) => [r.conversation_id, r.last_read_at]));
+    for (const conv of convData ?? []) {
+      const lastRead = readMap.get(conv.id);
+      const unread = !lastRead || new Date(conv.last_message_at) > new Date(lastRead);
+      if (!unread) continue;
+      const senderName = user.id === conv.client_id
+        ? (conv.professional_name ?? 'Professional')
+        : (conv.client_name ?? 'Client');
+      all.push({
+        id: `msg-conv-${conv.id}`,
+        icon: '💬',
+        title: `New message from ${senderName}`,
+        sub: (conv.last_message ?? '').slice(0, 70),
+        time: formatTimeAgo(conv.last_message_at ?? ''),
+        type: 'message',
+        conversationId: conv.id,
+      });
+    }
+
+    setNotifs(all);
+    setUnread(Math.min(all.length, 99));
+    setNotifLoading(false);
+  }
 
   const filtered = professionals.filter((p) => {
     const matchesChip = activeChip === 'All' || p.category === activeChip;
@@ -94,242 +281,271 @@ export default function HomeScreen() {
     return matchesChip && matchesSearch;
   });
 
+  const notifPan = useMemo(
+    () => PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && Math.abs(gs.dy) > Math.abs(gs.dx),
+      onPanResponderRelease: (_, gs) => { if (gs.dy > 80) setPanelOpen(false); },
+    }),
+    [],
+  );
+
+  const initials = dbProfile?.name
+    ? dbProfile.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+    : 'ME';
+
   return (
-    <View style={styles.container}>
+    <View style={s.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={s.header}>
         <View>
-          <Text style={styles.logo}>EXC</Text>
-          <Text style={styles.sub}>EQUIXCONNECT</Text>
+          <Text style={s.logo}>EXC</Text>
+          <Text style={s.logoSub}>EQUIXCONNECT</Text>
         </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>A</Text>
+        <View style={s.headerRight}>
+          <TouchableOpacity
+            style={s.bellBtn}
+            onPress={() => { setPanelOpen(true); setUnread(0); }}
+            activeOpacity={0.7}>
+            <BellIcon size={22} color="#111111" />
+            {unread > 0 && (
+              <View style={s.badge}>
+                <Text style={s.badgeText}>{unread > 9 ? '9+' : String(unread)}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity style={s.avatar} onPress={() => router.push('/profile' as any)} activeOpacity={0.8}>
+            {(profile as any)?.photo_url ? (
+              <Image source={{ uri: (profile as any).photo_url }} style={s.avatarImg} />
+            ) : (
+              <Text style={s.avatarText}>{initials}</Text>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
       {/* Search */}
-      <View style={styles.searchWrap}>
-        <Text style={styles.searchIcon}>🔍</Text>
+      <View style={s.searchWrap}>
+        <Text style={s.searchIcon}>🔍</Text>
         <TextInput
-          style={styles.searchInput}
+          style={s.searchInput}
           placeholder="Find a groom, physio, farrier..."
-          placeholderTextColor="#555"
+          placeholderTextColor="#BBBBBB"
           value={search}
           onChangeText={setSearch}
         />
         {search.length > 0 && (
           <TouchableOpacity onPress={() => setSearch('')}>
-            <Text style={{ color: '#555', fontSize: 16 }}>✕</Text>
+            <Text style={s.clearBtn}>✕</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Filter chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipsWrap}
-        contentContainerStyle={{ paddingRight: 16 }}>
-        {chips.map((chip, i) => (
-          <TouchableOpacity
-            key={i}
-            style={[styles.chip, activeChip === chip && styles.chipActive]}
-            onPress={() => setActiveChip(chip)}>
-            <Text style={[styles.chipText, activeChip === chip && styles.chipTextActive]}>{chip}</Text>
+      {/* Category chips — fixed */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsWrap} contentContainerStyle={{ paddingRight: 16 }}>
+        {chips.map((chip) => (
+          <TouchableOpacity key={chip} style={[s.chip, activeChip === chip && s.chipActive]} onPress={() => setActiveChip(chip)}>
+            <Text style={[s.chipText, activeChip === chip && s.chipTextActive]}>{chip}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
-      {/* Section label + view toggle */}
-      <View style={styles.sectionRow}>
-        <Text style={styles.sectionLabel}>
-          {filtered.length} {activeChip === 'All' ? 'PROFESSIONALS' : activeChip.toUpperCase()} AVAILABLE
-        </Text>
-        <View style={styles.toggle}>
-          <TouchableOpacity
-            style={[styles.toggleBtn, viewMode === 'list' && styles.toggleBtnActive]}
-            onPress={() => setViewMode('list')}>
-            <Text style={[styles.toggleText, viewMode === 'list' && styles.toggleTextActive]}>List</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.toggleBtn, viewMode === 'map' && styles.toggleBtnActive]}
-            onPress={() => setViewMode('map')}>
-            <Text style={[styles.toggleText, viewMode === 'map' && styles.toggleTextActive]}>Map</Text>
-          </TouchableOpacity>
+      {/* Scrollable area: map + list together */}
+      <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+        {/* Map */}
+        <View style={s.mapWrap}>
+          <ProfessionalMap professionals={filtered.filter(p => p.coordinate !== null) as any} />
         </View>
-      </View>
 
-      {/* List view */}
-      {viewMode === 'list' && (
-        <ScrollView style={styles.cardsList} showsVerticalScrollIndicator={false}>
-          {filtered.length === 0 ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyText}>No professionals found</Text>
+        {/* Section label */}
+        <View style={s.sectionRow}>
+          <Text style={s.sectionLabel}>
+            {filtered.length} {activeChip === 'All' ? 'PROFESSIONALS' : activeChip.toUpperCase()}
+          </Text>
+        </View>
+
+        {/* Professional list — inline, no nested ScrollView */}
+        <View style={s.list}>
+          {loading ? (
+            <View style={s.empty}>
+              <ActivityIndicator color="#111111" />
+            </View>
+          ) : filtered.length === 0 ? (
+            <View style={s.empty}>
+              <Text style={s.emptyText}>No professionals found</Text>
             </View>
           ) : (
             filtered.map((p) => (
               <TouchableOpacity
                 key={p.id}
-                style={styles.card}
-                onPress={() => router.push(`/professional/${p.id}` as any)}>
-                <Image source={{ uri: p.photo }} style={styles.cardPhoto} />
-                <View style={styles.cardInfo}>
-                  <Text style={styles.cardName}>{p.name}</Text>
-                  <Text style={styles.cardRole}>{p.role}</Text>
-                  <Text style={styles.cardLocation}>📍 {p.location}</Text>
-                  <View style={styles.cardBottom}>
-                    <View style={styles.availBadge}>
-                      <Text style={styles.availText}>{p.availability}</Text>
+                style={s.card}
+                onPress={() => router.push({ pathname: '/professional/[id]', params: { id: String(p.id), from: 'home' } } as any)}
+                activeOpacity={0.8}>
+                <Image source={{ uri: p.photo }} style={s.photo} />
+                <View style={s.cardInfo}>
+                  <View style={s.nameRow}>
+                    <Text style={s.name} numberOfLines={1}>{p.name}</Text>
+                    <View style={s.verifiedBadge}>
+                      <Text style={s.verifiedText}>✓ Verified</Text>
                     </View>
-                    <Text style={styles.rating}>★ {p.rating}</Text>
+                  </View>
+                  <Text style={s.role}>{p.role}</Text>
+                  <Text style={s.location}>📍 {p.location}</Text>
+                  <View style={s.cardBottom}>
+                    <View style={s.availRow}>
+                      <View style={[s.dot, { backgroundColor: p.availableNow ? '#16A34A' : '#D97706' }]} />
+                      <Text style={[s.availText, { color: p.availableNow ? '#16A34A' : '#D97706' }]}>{p.availability}</Text>
+                    </View>
+                    <Text style={s.rating}>★ {p.rating}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
             ))
           )}
-        </ScrollView>
-      )}
+        </View>
+        <View style={{ height: 40 }} />
+      </ScrollView>
 
-      {/* Map view */}
-      {viewMode === 'map' && (
-        <ProfessionalMap professionals={filtered} />
-      )}
+      {/* Notification panel */}
+      <Modal visible={panelOpen} animationType="slide" transparent onRequestClose={() => setPanelOpen(false)}>
+        <View style={np.overlay}>
+          <TouchableOpacity style={np.backdrop} activeOpacity={1} onPress={() => setPanelOpen(false)} />
+          <View style={np.sheet} {...notifPan.panHandlers}>
+            <TouchableOpacity onPress={() => setPanelOpen(false)} activeOpacity={1}>
+              <View style={np.handle} />
+            </TouchableOpacity>
+            <View style={np.titleRow}>
+              <Text style={np.title}>Notifications</Text>
+              {notifs.length > 0 && (
+                <TouchableOpacity onPress={async () => {
+                  if (!user) return;
+                  await SecureStore.setItemAsync(`notifs_cleared_${user.id}`, new Date().toISOString());
+                  setNotifs([]);
+                }}>
+                  <Text style={np.clearAll}>Clear all</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            {notifLoading ? (
+              <View style={np.center}><ActivityIndicator color="#111111" /></View>
+            ) : notifs.length === 0 ? (
+              <View style={np.empty}>
+                <Text style={np.emptyIcon}>🔔</Text>
+                <Text style={np.emptyTitle}>You're all caught up</Text>
+                <Text style={np.emptySub}>New bookings and updates will appear here</Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {notifs.map((n, i) => (
+                  <TouchableOpacity
+                    key={n.id}
+                    style={[np.item, i < notifs.length - 1 && np.itemBorder]}
+                    onPress={() => {
+                      setPanelOpen(false);
+                      if (n.type === 'message' && n.conversationId) {
+                        router.push({ pathname: '/channel/[id]', params: { id: n.conversationId } } as any);
+                      } else if (n.bookingId) {
+                        router.push({ pathname: '/booking/[id]', params: { id: n.bookingId, type: n.bookingType } } as any);
+                      }
+                    }}
+                    activeOpacity={0.7}>
+                    <View style={np.iconWrap}><Text style={np.icon}>{n.icon}</Text></View>
+                    <View style={np.body}>
+                      <Text style={np.itemTitle}>{n.title}</Text>
+                      {n.sub ? <Text style={np.itemSub}>{n.sub}</Text> : null}
+                      <Text style={np.itemTime}>{n.time}</Text>
+                    </View>
+                    <Text style={np.arrow}>›</Text>
+                  </TouchableOpacity>
+                ))}
+                <View style={{ height: 24 }} />
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0a0e14',
-    paddingTop: 60,
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F5F5F5', paddingTop: 60 },
+
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
+  logo: { fontSize: 36, fontWeight: '900', color: '#111111', letterSpacing: -1 },
+  logoSub: { fontSize: 9, color: '#AAAAAA', letterSpacing: 3 },
+
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bellBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute', top: 1, right: 1,
+    backgroundColor: '#DC2626', borderRadius: 8, minWidth: 16, height: 16,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
-  },
-  logo: {
-    fontSize: 36,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: -1,
-  },
-  sub: {
-    fontSize: 9,
-    color: 'rgba(255,255,255,0.35)',
-    letterSpacing: 3,
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#1a1a2e',
-    borderWidth: 1,
-    borderColor: '#333',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center' },
+  avatarImg: { width: 38, height: 38, borderRadius: 19 },
+  avatarText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+
   searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#141720',
-    borderRadius: 14,
-    marginHorizontal: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    marginBottom: 14,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF',
+    borderRadius: 14, marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 12,
+    borderWidth: 1, borderColor: '#EBEBEB', marginBottom: 14,
   },
   searchIcon: { fontSize: 14, marginRight: 8 },
-  searchInput: { flex: 1, color: '#FFFFFF', fontSize: 14 },
-  chipsWrap: {
-    paddingLeft: 16,
-    marginBottom: 12,
-    flexGrow: 0,
-  },
-  chip: {
-    backgroundColor: '#141720',
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  chipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  chipText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '500' },
-  chipTextActive: { color: '#0a0e14', fontWeight: '700' },
-  sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginBottom: 10,
-  },
-  sectionLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: 'rgba(255,255,255,0.35)',
-  },
-  toggle: {
-    flexDirection: 'row',
-    backgroundColor: '#141720',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    overflow: 'hidden',
-  },
-  toggleBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  toggleBtnActive: {
-    backgroundColor: '#FFFFFF',
-  },
-  toggleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.4)',
-  },
-  toggleTextActive: {
-    color: '#0a0e14',
-  },
-  cardsList: { paddingHorizontal: 16 },
-  card: {
-    backgroundColor: '#0e1018',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-  },
-  cardPhoto: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
+  searchInput: { flex: 1, color: '#111111', fontSize: 14 },
+  clearBtn: { color: '#BBBBBB', fontSize: 15, paddingLeft: 8 },
+
+  chipsWrap: { paddingLeft: 16, marginBottom: 10, flexGrow: 0, flexShrink: 0 },
+  chip: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8, borderWidth: 1, borderColor: '#EBEBEB' },
+  chipActive: { backgroundColor: '#111111', borderColor: '#111111' },
+  chipText: { color: '#666666', fontSize: 12, fontWeight: '500' },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
+
+  scroll: { flex: 1 },
+  mapWrap: { height: MAP_H, marginBottom: 10 },
+
+  sectionRow: { paddingHorizontal: 20, marginBottom: 10 },
+  sectionLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 2, color: '#AAAAAA' },
+
+  list: { paddingHorizontal: 16 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 14, marginBottom: 10, flexDirection: 'row', borderWidth: 1, borderColor: '#EBEBEB' },
+  photo: { width: 58, height: 58, borderRadius: 29, marginRight: 12 },
   cardInfo: { flex: 1 },
-  cardName: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  cardRole: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginBottom: 4 },
-  cardLocation: { color: 'rgba(255,255,255,0.35)', fontSize: 11, marginBottom: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2, gap: 6 },
+  name: { color: '#111111', fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  verifiedBadge: { backgroundColor: '#F0F9FF', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: '#BAE6FD' },
+  verifiedText: { color: '#0369A1', fontSize: 9, fontWeight: '700' },
+  role: { color: '#666666', fontSize: 12, marginBottom: 3 },
+  location: { color: '#999999', fontSize: 11, marginBottom: 8 },
   cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  availBadge: {
-    backgroundColor: 'rgba(74,222,128,0.1)',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: 'rgba(74,222,128,0.2)',
-  },
-  availText: { color: '#4ade80', fontSize: 10, fontWeight: '600' },
-  rating: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  availRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  availText: { fontSize: 11, fontWeight: '600' },
+  rating: { color: '#D97706', fontSize: 13, fontWeight: '700' },
   empty: { alignItems: 'center', paddingTop: 60 },
-  emptyText: { color: 'rgba(255,255,255,0.3)', fontSize: 16 },
+  emptyText: { color: '#AAAAAA', fontSize: 16 },
+});
+
+const np = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, paddingTop: 16, maxHeight: '85%' },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#DDDDDD', alignSelf: 'center', marginBottom: 20 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
+  title: { fontSize: 20, fontWeight: '800', color: '#111111' },
+  clearAll: { fontSize: 13, color: '#999999', textDecorationLine: 'underline' },
+  center: { paddingVertical: 60, alignItems: 'center' },
+  empty: { alignItems: 'center', paddingVertical: 48 },
+  emptyIcon: { fontSize: 40, marginBottom: 12 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#111111', marginBottom: 6 },
+  emptySub: { fontSize: 13, color: '#999999', textAlign: 'center', lineHeight: 20 },
+  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
+  itemBorder: { borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  iconWrap: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  icon: { fontSize: 18 },
+  body: { flex: 1 },
+  itemTitle: { fontSize: 14, fontWeight: '600', color: '#111111', marginBottom: 2, lineHeight: 19 },
+  itemSub: { fontSize: 12, color: '#999999', marginBottom: 3 },
+  itemTime: { fontSize: 11, color: '#BBBBBB' },
+  arrow: { fontSize: 20, color: '#CCCCCC' },
 });

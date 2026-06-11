@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/auth';
 import type { CareProfile } from '../../context/auth';
+import LocationAutocomplete from '../../components/LocationAutocomplete';
 
 const TOTAL_STEPS = 4;
 
@@ -92,9 +94,9 @@ function ProgressBar({ current }: { current: number }) {
 const pb = StyleSheet.create({
   wrap: { flexDirection: 'row', gap: 5, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 6 },
   seg: { flex: 1, height: 3, borderRadius: 2 },
-  done: { backgroundColor: '#FFFFFF' },
-  active: { backgroundColor: 'rgba(255,255,255,0.45)' },
-  pending: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  done: { backgroundColor: '#111111' },
+  active: { backgroundColor: 'rgba(0,0,0,0.35)' },
+  pending: { backgroundColor: '#EBEBEB' },
 });
 
 function SelectChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
@@ -107,24 +109,26 @@ function SelectChip({ label, active, onPress }: { label: string; active: boolean
 
 const ch = StyleSheet.create({
   base: {
-    backgroundColor: '#141720',
+    backgroundColor: '#F5F5F5',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
     marginRight: 8,
     marginBottom: 8,
   },
-  active: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  text: { color: 'rgba(255,255,255,0.52)', fontSize: 13, fontWeight: '500' },
-  textActive: { color: '#0a0e14', fontWeight: '700' },
+  active: { backgroundColor: '#111111', borderColor: '#111111' },
+  text: { color: '#666666', fontSize: 13, fontWeight: '500' },
+  textActive: { color: '#FFFFFF', fontWeight: '700' },
 });
 
 export default function CareProfessionalOnboarding() {
   const router = useRouter();
   const { completeOnboarding } = useAuth();
   const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [form, setForm] = useState<FormData>({
     discipline: '',
     name: '',
@@ -162,11 +166,19 @@ export default function CareProfessionalOnboarding() {
     return true;
   }
 
-  function handleNext() {
+  async function handleNext() {
     if (step < TOTAL_STEPS - 1) {
       setStep(step + 1);
     } else {
-      completeOnboarding('care', form as CareProfile);
+      setSaving(true);
+      setSaveError('');
+      const { error } = await completeOnboarding('care', form as CareProfile);
+      setSaving(false);
+      if (error) {
+        setSaveError(error);
+      } else {
+        router.replace('/(app)' as any);
+      }
     }
   }
 
@@ -190,14 +202,16 @@ export default function CareProfessionalOnboarding() {
         </ScrollView>
 
         <View style={s.footer}>
+          {saveError !== '' && <Text style={s.saveError}>{saveError}</Text>}
           <TouchableOpacity
-            style={[s.btnNext, !canAdvance() && s.btnNextDisabled]}
+            style={[s.btnNext, (!canAdvance() || saving) && s.btnNextDisabled]}
             onPress={handleNext}
-            disabled={!canAdvance()}
+            disabled={!canAdvance() || saving}
             activeOpacity={0.85}>
-            <Text style={s.btnNextText}>
-              {step === TOTAL_STEPS - 1 ? 'Create my profile' : 'Continue'}
-            </Text>
+            {saving
+              ? <ActivityIndicator color="#FFFFFF" />
+              : <Text style={s.btnNextText}>{step === TOTAL_STEPS - 1 ? 'Create my profile' : 'Continue'}</Text>
+            }
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -237,20 +251,14 @@ function Step2({ form, setField }: { form: FormData; setField: any }) {
           value={form.name}
           onChangeText={(v) => setField('name', v)}
           placeholder="Your name"
-          placeholderTextColor="rgba(255,255,255,0.18)"
+          placeholderTextColor="#BBBBBB"
           autoCapitalize="words"
         />
       </View>
 
       <View style={s.field}>
         <Text style={s.fieldLabel}>BASE LOCATION</Text>
-        <TextInput
-          style={s.input}
-          value={form.location}
-          onChangeText={(v) => setField('location', v)}
-          placeholder="e.g. Limburg, BE"
-          placeholderTextColor="rgba(255,255,255,0.18)"
-        />
+        <LocationAutocomplete value={form.location} onSelect={(v) => setField('location', v)} placeholder="Search for your location" />
       </View>
 
       <View style={s.field}>
@@ -263,7 +271,7 @@ function Step2({ form, setField }: { form: FormData; setField: any }) {
           value={form.bio}
           onChangeText={(v) => v.length <= 160 && setField('bio', v)}
           placeholder="Your practice, experience and approach in two or three sentences."
-          placeholderTextColor="rgba(255,255,255,0.18)"
+          placeholderTextColor="#BBBBBB"
           multiline
           numberOfLines={4}
           textAlignVertical="top"
@@ -356,7 +364,7 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
           value={form.coverageArea}
           onChangeText={(v) => setField('coverageArea', v)}
           placeholder="e.g. Belgian Limburg, southern Netherlands"
-          placeholderTextColor="rgba(255,255,255,0.18)"
+          placeholderTextColor="#BBBBBB"
         />
       </View>
 
@@ -371,8 +379,8 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
           <Switch
             value={form.routeBased}
             onValueChange={(v) => setField('routeBased', v)}
-            trackColor={{ false: 'rgba(255,255,255,0.1)', true: 'rgba(255,255,255,0.9)' }}
-            thumbColor={form.routeBased ? '#0a0e14' : 'rgba(255,255,255,0.4)'}
+            trackColor={{ false: '#DDDDDD', true: '#111111' }}
+            thumbColor="#FFFFFF"
           />
         </View>
       </View>
@@ -384,9 +392,10 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
           <TextInput
             style={[s.input, s.rateInput]}
             value={form.sessionRate}
-            onChangeText={(v) => setField('sessionRate', v)}
-            placeholder="e.g. 85 – 110 / session"
-            placeholderTextColor="rgba(255,255,255,0.18)"
+            onChangeText={(v) => setField('sessionRate', v.replace(/[^0-9]/g, ''))}
+            placeholder="85"
+            placeholderTextColor="#BBBBBB"
+            keyboardType="number-pad"
           />
         </View>
       </View>
@@ -409,7 +418,7 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0e14' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -418,31 +427,31 @@ const s = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 2,
   },
-  backText: { color: 'rgba(255,255,255,0.45)', fontSize: 15 },
-  stepLabel: { color: 'rgba(255,255,255,0.28)', fontSize: 12, fontWeight: '600', letterSpacing: 1 },
+  backText: { color: '#999999', fontSize: 15 },
+  stepLabel: { color: '#BBBBBB', fontSize: 12, fontWeight: '600', letterSpacing: 1 },
   scroll: { flex: 1 },
   stepWrap: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 48 },
-  stepTitle: { fontSize: 26, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5, marginBottom: 6 },
-  stepSub: { fontSize: 14, color: 'rgba(255,255,255,0.38)', marginBottom: 28, lineHeight: 20 },
+  stepTitle: { fontSize: 26, fontWeight: '800', color: '#111111', letterSpacing: -0.5, marginBottom: 6 },
+  stepSub: { fontSize: 14, color: '#999999', marginBottom: 28, lineHeight: 20 },
   roleCard: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 16,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
   },
-  roleCardSelected: { borderColor: '#FFFFFF', backgroundColor: '#141720' },
-  roleLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginBottom: 3 },
-  roleLabelSelected: { color: '#FFFFFF' },
-  roleDesc: { color: 'rgba(255,255,255,0.38)', fontSize: 13 },
-  roleDescSelected: { color: 'rgba(255,255,255,0.58)' },
+  roleCardSelected: { borderColor: '#111111', backgroundColor: '#F9F9F9' },
+  roleLabel: { color: '#111111', fontSize: 16, fontWeight: '700', marginBottom: 3 },
+  roleLabelSelected: { color: '#111111' },
+  roleDesc: { color: '#999999', fontSize: 13 },
+  roleDescSelected: { color: '#666666' },
   field: { marginBottom: 26 },
   fieldLabel: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 2,
-    color: 'rgba(255,255,255,0.32)',
+    color: '#AAAAAA',
     marginBottom: 10,
   },
   fieldLabelRow: {
@@ -451,67 +460,68 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
-  charCount: { fontSize: 11, color: 'rgba(255,255,255,0.22)' },
+  charCount: { fontSize: 11, color: '#BBBBBB' },
   input: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
   },
   inputMultiline: { minHeight: 100, paddingTop: 14 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap' },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
     gap: 14,
   },
   toggleText: { flex: 1 },
-  toggleLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  toggleSub: { color: 'rgba(255,255,255,0.38)', fontSize: 13, lineHeight: 18 },
+  toggleLabel: { color: '#111111', fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  toggleSub: { color: '#999999', fontSize: 13, lineHeight: 18 },
   rateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
     paddingLeft: 16,
   },
-  rateCurrency: { color: 'rgba(255,255,255,0.38)', fontSize: 16, marginRight: 2 },
+  rateCurrency: { color: '#AAAAAA', fontSize: 16, marginRight: 2 },
   rateInput: { flex: 1, backgroundColor: 'transparent', borderWidth: 0, paddingLeft: 4 },
   radioRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
     gap: 12,
   },
-  radioRowSelected: { borderColor: 'rgba(255,255,255,0.35)' },
-  radioCircle: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(255,255,255,0.22)' },
-  radioCircleFilled: { borderColor: '#FFFFFF', backgroundColor: '#FFFFFF' },
-  radioText: { color: 'rgba(255,255,255,0.58)', fontSize: 14 },
-  radioTextSelected: { color: '#FFFFFF', fontWeight: '600' },
+  radioRowSelected: { borderColor: '#111111', backgroundColor: '#F9F9F9' },
+  radioCircle: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#DDDDDD' },
+  radioCircleFilled: { borderColor: '#111111', backgroundColor: '#111111' },
+  radioText: { color: '#666666', fontSize: 14 },
+  radioTextSelected: { color: '#111111', fontWeight: '600' },
   footer: { paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
   btnNext: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderRadius: 14,
     paddingVertical: 17,
     alignItems: 'center',
   },
-  btnNextDisabled: { opacity: 0.3 },
-  btnNextText: { color: '#0a0e14', fontWeight: '700', fontSize: 16, letterSpacing: 0.2 },
+  btnNextDisabled: { opacity: 0.25 },
+  btnNextText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16, letterSpacing: 0.2 },
+  saveError: { color: '#DC2626', fontSize: 13, textAlign: 'center', marginBottom: 10 },
 });

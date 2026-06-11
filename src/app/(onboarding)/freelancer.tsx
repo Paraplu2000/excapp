@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/auth';
+import LocationAutocomplete from '../../components/LocationAutocomplete';
 
 const TOTAL_STEPS = 4;
 
@@ -66,9 +68,9 @@ function ProgressBar({ current }: { current: number }) {
 const pb = StyleSheet.create({
   wrap: { flexDirection: 'row', gap: 5, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 6 },
   seg: { flex: 1, height: 3, borderRadius: 2 },
-  done: { backgroundColor: '#FFFFFF' },
-  active: { backgroundColor: 'rgba(255,255,255,0.45)' },
-  pending: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  done: { backgroundColor: '#111111' },
+  active: { backgroundColor: 'rgba(0,0,0,0.35)' },
+  pending: { backgroundColor: '#EBEBEB' },
 });
 
 function SelectChip({
@@ -92,24 +94,26 @@ function SelectChip({
 
 const ch = StyleSheet.create({
   base: {
-    backgroundColor: '#141720',
+    backgroundColor: '#F5F5F5',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
     marginRight: 8,
     marginBottom: 8,
   },
-  active: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  text: { color: 'rgba(255,255,255,0.52)', fontSize: 13, fontWeight: '500' },
-  textActive: { color: '#0a0e14', fontWeight: '700' },
+  active: { backgroundColor: '#111111', borderColor: '#111111' },
+  text: { color: '#666666', fontSize: 13, fontWeight: '500' },
+  textActive: { color: '#FFFFFF', fontWeight: '700' },
 });
 
 export default function FreelancerOnboarding() {
   const router = useRouter();
   const { completeOnboarding } = useAuth();
   const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [form, setForm] = useState<FormData>({
     role: '',
     name: '',
@@ -145,11 +149,19 @@ export default function FreelancerOnboarding() {
     return true;
   }
 
-  function handleNext() {
+  async function handleNext() {
     if (step < TOTAL_STEPS - 1) {
       setStep(step + 1);
     } else {
-      completeOnboarding('freelancer', form);
+      setSaving(true);
+      setSaveError('');
+      const { error } = await completeOnboarding('freelancer', form);
+      setSaving(false);
+      if (error) {
+        setSaveError(error);
+      } else {
+        router.replace('/(app)' as any);
+      }
     }
   }
 
@@ -178,14 +190,16 @@ export default function FreelancerOnboarding() {
         </ScrollView>
 
         <View style={s.footer}>
+          {saveError !== '' && <Text style={s.saveError}>{saveError}</Text>}
           <TouchableOpacity
-            style={[s.btnNext, !canAdvance() && s.btnNextDisabled]}
+            style={[s.btnNext, (!canAdvance() || saving) && s.btnNextDisabled]}
             onPress={handleNext}
-            disabled={!canAdvance()}
+            disabled={!canAdvance() || saving}
             activeOpacity={0.85}>
-            <Text style={s.btnNextText}>
-              {step === TOTAL_STEPS - 1 ? 'Create my profile' : 'Continue'}
-            </Text>
+            {saving
+              ? <ActivityIndicator color="#FFFFFF" />
+              : <Text style={s.btnNextText}>{step === TOTAL_STEPS - 1 ? 'Create my profile' : 'Continue'}</Text>
+            }
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -229,20 +243,14 @@ function Step2({ form, setField }: { form: FormData; setField: any }) {
           value={form.name}
           onChangeText={(v) => setField('name', v)}
           placeholder="Your name"
-          placeholderTextColor="rgba(255,255,255,0.18)"
+          placeholderTextColor="#BBBBBB"
           autoCapitalize="words"
         />
       </View>
 
       <View style={s.field}>
         <Text style={s.fieldLabel}>BASE LOCATION</Text>
-        <TextInput
-          style={s.input}
-          value={form.location}
-          onChangeText={(v) => setField('location', v)}
-          placeholder="e.g. Limburg, BE"
-          placeholderTextColor="rgba(255,255,255,0.18)"
-        />
+        <LocationAutocomplete value={form.location} onSelect={(v) => setField('location', v)} placeholder="Search for your location" />
       </View>
 
       <View style={s.field}>
@@ -255,7 +263,7 @@ function Step2({ form, setField }: { form: FormData; setField: any }) {
           value={form.bio}
           onChangeText={(v) => v.length <= 160 && setField('bio', v)}
           placeholder="Two or three sentences about your experience and what you offer."
-          placeholderTextColor="rgba(255,255,255,0.18)"
+          placeholderTextColor="#BBBBBB"
           multiline
           numberOfLines={4}
           textAlignVertical="top"
@@ -371,10 +379,10 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
           <TextInput
             style={[s.input, s.rateInput]}
             value={form.dayRate}
-            onChangeText={(v) => setField('dayRate', v)}
-            placeholder="e.g. 180 – 250 / day"
-            placeholderTextColor="rgba(255,255,255,0.18)"
-            keyboardType="default"
+            onChangeText={(v) => setField('dayRate', v.replace(/[^0-9]/g, ''))}
+            placeholder="150"
+            placeholderTextColor="#BBBBBB"
+            keyboardType="number-pad"
           />
         </View>
       </View>
@@ -385,7 +393,7 @@ function Step4({ form, setField }: { form: FormData; setField: any }) {
 const s = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0e14',
+    backgroundColor: '#FFFFFF',
   },
   topBar: {
     flexDirection: 'row',
@@ -396,11 +404,11 @@ const s = StyleSheet.create({
     paddingBottom: 2,
   },
   backText: {
-    color: 'rgba(255,255,255,0.45)',
+    color: '#999999',
     fontSize: 15,
   },
   stepLabel: {
-    color: 'rgba(255,255,255,0.28)',
+    color: '#BBBBBB',
     fontSize: 12,
     fontWeight: '600',
     letterSpacing: 1,
@@ -414,43 +422,43 @@ const s = StyleSheet.create({
   stepTitle: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#111111',
     letterSpacing: -0.5,
     marginBottom: 6,
   },
   stepSub: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.38)',
+    color: '#999999',
     marginBottom: 28,
     lineHeight: 20,
   },
   roleCard: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 16,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
   },
   roleCardSelected: {
-    borderColor: '#FFFFFF',
-    backgroundColor: '#141720',
+    borderColor: '#111111',
+    backgroundColor: '#F9F9F9',
   },
   roleLabel: {
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 16,
     fontWeight: '700',
     marginBottom: 3,
   },
   roleLabelSelected: {
-    color: '#FFFFFF',
+    color: '#111111',
   },
   roleDesc: {
-    color: 'rgba(255,255,255,0.38)',
+    color: '#999999',
     fontSize: 13,
   },
   roleDescSelected: {
-    color: 'rgba(255,255,255,0.58)',
+    color: '#666666',
   },
   field: {
     marginBottom: 26,
@@ -459,7 +467,7 @@ const s = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 2,
-    color: 'rgba(255,255,255,0.32)',
+    color: '#AAAAAA',
     marginBottom: 10,
   },
   fieldLabelRow: {
@@ -470,17 +478,17 @@ const s = StyleSheet.create({
   },
   charCount: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.22)',
+    color: '#BBBBBB',
   },
   input: {
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: '#FFFFFF',
+    color: '#111111',
     fontSize: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
   },
   inputMultiline: {
     minHeight: 100,
@@ -495,46 +503,47 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
+    borderColor: '#EBEBEB',
     gap: 12,
   },
   radioRowSelected: {
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: '#111111',
+    backgroundColor: '#F9F9F9',
   },
   radioCircle: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: '#DDDDDD',
   },
   radioCircleFilled: {
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#111111',
+    backgroundColor: '#111111',
   },
   radioText: {
-    color: 'rgba(255,255,255,0.58)',
+    color: '#666666',
     fontSize: 14,
   },
   radioTextSelected: {
-    color: '#FFFFFF',
+    color: '#111111',
     fontWeight: '600',
   },
   rateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0e1018',
+    backgroundColor: '#F5F5F5',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#EBEBEB',
     paddingLeft: 16,
   },
   rateCurrency: {
-    color: 'rgba(255,255,255,0.38)',
+    color: '#AAAAAA',
     fontSize: 16,
     marginRight: 2,
   },
@@ -550,18 +559,24 @@ const s = StyleSheet.create({
     paddingTop: 8,
   },
   btnNext: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderRadius: 14,
     paddingVertical: 17,
     alignItems: 'center',
   },
   btnNextDisabled: {
-    opacity: 0.3,
+    opacity: 0.25,
   },
   btnNextText: {
-    color: '#0a0e14',
+    color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 16,
     letterSpacing: 0.2,
+  },
+  saveError: {
+    color: '#DC2626',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 10,
   },
 });
