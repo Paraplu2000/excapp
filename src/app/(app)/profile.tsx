@@ -180,6 +180,8 @@ export default function ProfileScreen() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [clientPhotoUrl, setClientPhotoUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<AnyProfile | null>(profile ? { ...profile } : null);
   const [profReviews, setProfReviews] = useState<any[]>([]);
@@ -206,6 +208,10 @@ export default function ProfileScreen() {
     if (!professionalId && user) {
       supabase.from('profiles').select('photo_url').eq('id', user.id).single()
         .then(({ data }) => { if ((data as any)?.photo_url) setClientPhotoUrl((data as any).photo_url); });
+    }
+    if (professionalId) {
+      supabase.from('professionals').select('banner_url').eq('id', professionalId).single()
+        .then(({ data }) => { if ((data as any)?.banner_url) setBannerUrl((data as any).banner_url); });
     }
   }, [user?.id, professionalId]);
 
@@ -289,6 +295,35 @@ export default function ProfileScreen() {
       Alert.alert('Upload failed', e.message ?? 'Could not upload photo');
     }
     setUploadingPhoto(false);
+  }
+
+  async function pickBanner() {
+    if (!professionalId) return;
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') { Alert.alert('Permission required', 'Please allow photo library access.'); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true, aspect: [16, 9], quality: 0.8,
+    });
+    if (result.canceled || !result.assets?.[0]?.uri) return;
+    setUploadingBanner(true);
+    try {
+      const uri = result.assets[0].uri;
+      const base64 = await FileSystem.readAsStringAsync(uri, { encoding: 'base64' as any });
+      const binaryStr = atob(base64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+      const path = `banner_${user!.id}.jpg`;
+      const { error: uploadError } = await supabase.storage.from('Avatars').upload(path, bytes.buffer, { contentType: 'image/jpeg', upsert: true });
+      if (uploadError) throw uploadError;
+      const { data: urlData } = supabase.storage.from('Avatars').getPublicUrl(path);
+      const url = `${urlData.publicUrl}?t=${Date.now()}`;
+      await supabase.from('professionals').update({ banner_url: url }).eq('user_id', user!.id);
+      setBannerUrl(url);
+    } catch (e: any) {
+      Alert.alert('Upload failed', e.message ?? 'Could not upload banner');
+    }
+    setUploadingBanner(false);
   }
 
   async function handleChangePassword() {
@@ -384,7 +419,32 @@ export default function ProfileScreen() {
 
         {/* ── Hero — ALL USERS ── */}
         <View style={s.heroSection}>
-          <TouchableOpacity style={s.AvatarsWrap} onPress={pickPhoto} disabled={uploadingPhoto} activeOpacity={0.8}>
+          {/* Banner — professionals only */}
+          {profile && (
+            <TouchableOpacity style={s.bannerWrap} onPress={pickBanner} disabled={uploadingBanner} activeOpacity={0.85}>
+              {bannerUrl ? (
+                <Image source={{ uri: bannerUrl }} style={s.bannerImg} resizeMode="cover" />
+              ) : (
+                <View style={s.bannerEmpty}>
+                  {uploadingBanner
+                    ? <ActivityIndicator color="#FFFFFF" />
+                    : <>
+                        <Text style={s.bannerEmptyIcon}>🖼️</Text>
+                        <Text style={s.bannerEmptyText}>Tap to add a cover photo</Text>
+                      </>}
+                </View>
+              )}
+              {bannerUrl && (
+                <View style={s.bannerEditBadge}>
+                  {uploadingBanner
+                    ? <ActivityIndicator size="small" color="#FFFFFF" />
+                    : <Text style={s.bannerEditText}>✏️ Edit cover</Text>}
+                </View>
+              )}
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity style={[s.AvatarsWrap, profile && s.AvatarsWrapBanner]} onPress={pickPhoto} disabled={uploadingPhoto} activeOpacity={0.8}>
             {displayPhoto ? (
               <Image source={{ uri: displayPhoto }} style={s.AvatarsImg} />
             ) : (
@@ -781,7 +841,21 @@ const s = StyleSheet.create({
   scroll: { paddingHorizontal: 16 },
 
   heroSection: { alignItems: 'center', paddingVertical: 20 },
+
+  bannerWrap: { width: '100%', height: 160, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1a1a2e' },
+  bannerImg: { width: '100%', height: '100%' },
+  bannerEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  bannerEmptyIcon: { fontSize: 28 },
+  bannerEmptyText: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontWeight: '500' },
+  bannerEditBadge: {
+    position: 'absolute', bottom: 10, right: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  bannerEditText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+
   AvatarsWrap: { alignItems: 'center', marginBottom: 14, position: 'relative' },
+  AvatarsWrapBanner: { marginTop: -20 },
   Avatars: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center' },
   AvatarsText: { color: '#FFFFFF', fontWeight: '700', fontSize: 30 },
   AvatarsImg: { width: 88, height: 88, borderRadius: 44 },

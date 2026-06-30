@@ -102,6 +102,7 @@ function AppLayoutInner() {
           fontSize: 9,
           fontWeight: '600',
           marginTop: 1,
+          fontFamily: 'Inter_600SemiBold',
         },
       }}>
       <Tabs.Screen
