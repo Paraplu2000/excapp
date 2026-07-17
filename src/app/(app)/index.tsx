@@ -295,13 +295,15 @@ export default function HomeScreen() {
 
   return (
     <View style={s.container}>
-      {/* Header */}
-      <View style={s.header}>
-        <View>
-          <Text style={s.logo}>EXC</Text>
-          <Text style={s.logoSub}>EQUIXCONNECT</Text>
-        </View>
-        <View style={s.headerRight}>
+      {/* Full-page map background */}
+      <View style={StyleSheet.absoluteFill}>
+        <ProfessionalMap professionals={filtered.filter(p => p.coordinate !== null) as any} />
+      </View>
+
+      {/* Floating UI over the map */}
+      <View style={s.overlay} pointerEvents="box-none">
+        {/* Header */}
+        <View style={s.header}>
           <TouchableOpacity
             style={s.bellBtn}
             onPress={() => { setPanelOpen(true); setUnread(0); }}
@@ -313,6 +315,7 @@ export default function HomeScreen() {
               </View>
             )}
           </TouchableOpacity>
+          <Text style={s.brand}>EquiXConnect</Text>
           <TouchableOpacity style={s.avatar} onPress={() => router.push('/profile' as any)} activeOpacity={0.8}>
             {(profile as any)?.photo_url ? (
               <Image source={{ uri: (profile as any).photo_url }} style={s.avatarImg} />
@@ -321,89 +324,68 @@ export default function HomeScreen() {
             )}
           </TouchableOpacity>
         </View>
-      </View>
 
-      {/* Search */}
-      <View style={s.searchWrap}>
-        <Text style={s.searchIcon}>🔍</Text>
-        <TextInput
-          style={s.searchInput}
-          placeholder="Find a groom, physio, farrier..."
-          placeholderTextColor="#BBBBBB"
-          value={search}
-          onChangeText={setSearch}
-        />
-        {search.length > 0 && (
-          <TouchableOpacity onPress={() => setSearch('')}>
-            <Text style={s.clearBtn}>✕</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Category chips — fixed */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsWrap} contentContainerStyle={{ paddingRight: 16 }}>
-        {chips.map((chip) => (
-          <TouchableOpacity key={chip} style={[s.chip, activeChip === chip && s.chipActive]} onPress={() => setActiveChip(chip)}>
-            <Text style={[s.chipText, activeChip === chip && s.chipTextActive]}>{chip}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Scrollable area: map + list together */}
-      <ScrollView style={s.scroll} showsVerticalScrollIndicator={false} nestedScrollEnabled>
-        {/* Map */}
-        <View style={s.mapWrap}>
-          <ProfessionalMap professionals={filtered.filter(p => p.coordinate !== null) as any} />
-        </View>
-
-        {/* Section label */}
-        <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>
-            {filtered.length} {activeChip === 'All' ? 'PROFESSIONALS' : activeChip.toUpperCase()}
-          </Text>
-        </View>
-
-        {/* Professional list — inline, no nested ScrollView */}
-        <View style={s.list}>
-          {loading ? (
-            <View style={s.empty}>
-              <ActivityIndicator color="#111111" />
-            </View>
-          ) : filtered.length === 0 ? (
-            <View style={s.empty}>
-              <Text style={s.emptyText}>No professionals found</Text>
-            </View>
-          ) : (
-            filtered.map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                style={s.card}
-                onPress={() => router.push({ pathname: '/professional/[id]', params: { id: String(p.id), from: 'home' } } as any)}
-                activeOpacity={0.8}>
-                <Image source={{ uri: p.photo }} style={s.photo} />
-                <View style={s.cardInfo}>
-                  <View style={s.nameRow}>
-                    <Text style={s.name} numberOfLines={1}>{p.name}</Text>
-                    <View style={s.verifiedBadge}>
-                      <Text style={s.verifiedText}>✓ Verified</Text>
-                    </View>
-                  </View>
-                  <Text style={s.role}>{p.role}</Text>
-                  <Text style={s.location}>📍 {p.location}</Text>
-                  <View style={s.cardBottom}>
-                    <View style={s.availRow}>
-                      <View style={[s.dot, { backgroundColor: p.availableNow ? '#16A34A' : '#D97706' }]} />
-                      <Text style={[s.availText, { color: p.availableNow ? '#16A34A' : '#D97706' }]}>{p.availability}</Text>
-                    </View>
-                    <Text style={s.rating}>★ {p.rating}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))
+        {/* Search */}
+        <View style={s.searchWrap}>
+          <TextInput
+            style={s.searchInput}
+            placeholder="Search"
+            placeholderTextColor="#999999"
+            value={search}
+            onChangeText={setSearch}
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Text style={s.clearBtn}>✕</Text>
+            </TouchableOpacity>
           )}
         </View>
-        <View style={{ height: 40 }} />
-      </ScrollView>
+
+        {/* Category chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsWrap} contentContainerStyle={{ paddingRight: 16 }}>
+          {chips.map((chip) => (
+            <TouchableOpacity key={chip} style={[s.chip, activeChip === chip && s.chipActive]} onPress={() => setActiveChip(chip)}>
+              <Text style={[s.chipText, activeChip === chip && s.chipTextActive]}>{chip}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <View style={{ flex: 1 }} pointerEvents="box-none" />
+
+        {/* Bottom floating professional cards */}
+        {loading ? (
+          <View style={s.bottomCenter}><ActivityIndicator color="#111111" /></View>
+        ) : filtered.length === 0 ? (
+          <View style={s.bottomCenter}>
+            <View style={s.bCard}><Text style={s.bEmptyText}>No professionals found</Text></View>
+          </View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={s.bottomScroll}
+            contentContainerStyle={s.bottomContent}>
+            {filtered.map((p) => (
+              <View key={p.id} style={s.bCard}>
+                <View style={s.bTop}>
+                  <Image source={{ uri: p.photo }} style={s.bPhoto} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.bName} numberOfLines={1}>{p.name}</Text>
+                    <Text style={s.bRole} numberOfLines={1}>{p.role}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={s.bBtn}
+                    activeOpacity={0.85}
+                    onPress={() => router.push({ pathname: '/professional/[id]', params: { id: String(p.id), from: 'home' } } as any)}>
+                    <Text style={s.bBtnText}>View</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={s.bMeta} numberOfLines={1}>{p.location}  ·  ★ {p.rating}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+      </View>
 
       {/* Notification panel */}
       <Modal visible={panelOpen} animationType="slide" transparent onRequestClose={() => setPanelOpen(false)}>
@@ -468,62 +450,79 @@ export default function HomeScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F5F5', paddingTop: 60 },
+  container: { flex: 1, backgroundColor: '#F5F5F5' },
 
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
-  logo: { fontSize: 36, fontWeight: '900', color: '#111111', letterSpacing: -1 },
-  logoSub: { fontSize: 9, color: '#AAAAAA', letterSpacing: 3 },
+  overlay: { flex: 1, paddingTop: 56 },
 
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
+  brand: { fontSize: 19, fontFamily: 'Lora_700Bold', color: '#101828', letterSpacing: -0.2 },
   bellBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute', top: 1, right: 1,
     backgroundColor: '#DC2626', borderRadius: 8, minWidth: 16, height: 16,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
   },
-  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', fontFamily: 'Inter_800ExtraBold' },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center' },
   avatarImg: { width: 38, height: 38, borderRadius: 19 },
-  avatarText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  avatarText: { color: '#FFFFFF', fontWeight: '700', fontFamily: 'Inter_700Bold', fontSize: 15 },
 
   searchWrap: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF',
-    borderRadius: 14, marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 12,
-    borderWidth: 1, borderColor: '#EBEBEB', marginBottom: 14,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.88)',
+    borderRadius: 22, marginHorizontal: 16, paddingHorizontal: 16, paddingVertical: 12,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)', marginBottom: 12,
   },
-  searchIcon: { fontSize: 14, marginRight: 8 },
-  searchInput: { flex: 1, color: '#111111', fontSize: 14 },
-  clearBtn: { color: '#BBBBBB', fontSize: 15, paddingLeft: 8 },
+  searchIcon: { fontSize: 14, fontFamily: 'Inter_400Regular', marginRight: 8 },
+  searchInput: { flex: 1, color: '#111111', fontSize: 14, fontFamily: 'Inter_400Regular' },
+  clearBtn: { color: '#BBBBBB', fontSize: 15, fontFamily: 'Inter_400Regular', paddingLeft: 8 },
 
   chipsWrap: { paddingLeft: 16, marginBottom: 10, flexGrow: 0, flexShrink: 0 },
-  chip: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8, borderWidth: 1, borderColor: '#EBEBEB' },
+  chip: { backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
   chipActive: { backgroundColor: '#111111', borderColor: '#111111' },
-  chipText: { color: '#666666', fontSize: 12, fontWeight: '500' },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  chipText: { color: '#666666', fontSize: 12, fontWeight: '500', fontFamily: 'Inter_500Medium' },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '700', fontFamily: 'Inter_700Bold' },
 
   scroll: { flex: 1 },
   mapWrap: { height: MAP_H, marginBottom: 10 },
 
   sectionRow: { paddingHorizontal: 20, marginBottom: 10 },
-  sectionLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 2, color: '#AAAAAA' },
+  sectionLabel: { fontSize: 10, fontWeight: '700', fontFamily: 'Inter_700Bold', letterSpacing: 2, color: '#AAAAAA' },
 
   list: { paddingHorizontal: 16 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 14, marginBottom: 10, flexDirection: 'row', borderWidth: 1, borderColor: '#EBEBEB' },
   photo: { width: 58, height: 58, borderRadius: 29, marginRight: 12 },
   cardInfo: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2, gap: 6 },
-  name: { color: '#111111', fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  name: { color: '#111111', fontSize: 15, fontWeight: '700', fontFamily: 'Inter_700Bold', flexShrink: 1 },
   verifiedBadge: { backgroundColor: '#F0F9FF', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: '#BAE6FD' },
-  verifiedText: { color: '#0369A1', fontSize: 9, fontWeight: '700' },
-  role: { color: '#666666', fontSize: 12, marginBottom: 3 },
-  location: { color: '#999999', fontSize: 11, marginBottom: 8 },
+  verifiedText: { color: '#0369A1', fontSize: 9, fontWeight: '700', fontFamily: 'Inter_700Bold' },
+  role: { color: '#666666', fontSize: 12, fontFamily: 'Inter_400Regular', marginBottom: 3 },
+  location: { color: '#999999', fontSize: 11, fontFamily: 'Inter_400Regular', marginBottom: 8 },
   cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   availRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  availText: { fontSize: 11, fontWeight: '600' },
-  rating: { color: '#D97706', fontSize: 13, fontWeight: '700' },
+  availText: { fontSize: 11, fontWeight: '600', fontFamily: 'Inter_600SemiBold' },
+  rating: { color: '#D97706', fontSize: 13, fontWeight: '700', fontFamily: 'Inter_700Bold' },
   empty: { alignItems: 'center', paddingTop: 60 },
-  emptyText: { color: '#AAAAAA', fontSize: 16 },
+  emptyText: { color: '#AAAAAA', fontSize: 16, fontFamily: 'Inter_400Regular' },
+
+  // Bottom floating cards over the map
+  bottomScroll: { flexGrow: 0, marginBottom: 14 },
+  bottomContent: { paddingHorizontal: 16, gap: 10 },
+  bottomCenter: { alignItems: 'center', marginBottom: 14, paddingHorizontal: 16 },
+  bCard: {
+    backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 18, padding: 14,
+    width: 300, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 4,
+  },
+  bTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bPhoto: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#EBEBEB' },
+  bName: { fontSize: 13.5, color: '#101828', fontFamily: 'Inter_600SemiBold' },
+  bRole: { fontSize: 12, color: '#6B7280', marginTop: 1, fontFamily: 'Inter_400Regular' },
+  bBtn: { backgroundColor: '#101828', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9 },
+  bBtnText: { color: '#FFFFFF', fontSize: 12.5, fontFamily: 'Inter_600SemiBold' },
+  bMeta: { fontSize: 11.5, color: '#9CA3AF', marginTop: 9, fontFamily: 'Inter_400Regular' },
+  bEmptyText: { fontSize: 13, color: '#999999', textAlign: 'center', fontFamily: 'Inter_400Regular' },
 });
 
 const np = StyleSheet.create({
@@ -532,20 +531,20 @@ const np = StyleSheet.create({
   sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, paddingTop: 16, maxHeight: '85%' },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#DDDDDD', alignSelf: 'center', marginBottom: 20 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
-  title: { fontSize: 20, fontWeight: '800', color: '#111111' },
-  clearAll: { fontSize: 13, color: '#999999', textDecorationLine: 'underline' },
+  title: { fontSize: 22, fontWeight: '700', fontFamily: 'Lora_700Bold', color: '#101828' },
+  clearAll: { fontSize: 13, fontFamily: 'Inter_400Regular', color: '#999999', textDecorationLine: 'underline' },
   center: { paddingVertical: 60, alignItems: 'center' },
   empty: { alignItems: 'center', paddingVertical: 48 },
-  emptyIcon: { fontSize: 40, marginBottom: 12 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#111111', marginBottom: 6 },
-  emptySub: { fontSize: 13, color: '#999999', textAlign: 'center', lineHeight: 20 },
+  emptyIcon: { fontSize: 40, fontFamily: 'Inter_400Regular', marginBottom: 12 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', fontFamily: 'Inter_700Bold', color: '#111111', marginBottom: 6 },
+  emptySub: { fontSize: 13, fontFamily: 'Inter_400Regular', color: '#999999', textAlign: 'center', lineHeight: 20 },
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   itemBorder: { borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
   iconWrap: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  icon: { fontSize: 18 },
+  icon: { fontSize: 18, fontFamily: 'Inter_400Regular' },
   body: { flex: 1 },
-  itemTitle: { fontSize: 14, fontWeight: '600', color: '#111111', marginBottom: 2, lineHeight: 19 },
-  itemSub: { fontSize: 12, color: '#999999', marginBottom: 3 },
-  itemTime: { fontSize: 11, color: '#BBBBBB' },
-  arrow: { fontSize: 20, color: '#CCCCCC' },
+  itemTitle: { fontSize: 14, fontWeight: '600', fontFamily: 'Inter_600SemiBold', color: '#111111', marginBottom: 2, lineHeight: 19 },
+  itemSub: { fontSize: 12, fontFamily: 'Inter_400Regular', color: '#999999', marginBottom: 3 },
+  itemTime: { fontSize: 11, fontFamily: 'Inter_400Regular', color: '#BBBBBB' },
+  arrow: { fontSize: 20, fontFamily: 'Inter_400Regular', color: '#CCCCCC' },
 });

@@ -1,5 +1,6 @@
-import { Tabs } from 'expo-router';
-import { View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Tabs, usePathname } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import { UnreadProvider, useUnread } from '../../context/unread';
@@ -62,12 +63,27 @@ function ProfileIcon({ color, size }: { color: string; size: number }) {
   );
 }
 
-function MessagesTabIcon({ color, size }: { color: string; size: number }) {
+function EventsIcon({ color, size }: { color: string; size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x="3" y="5" width="18" height="16" rx="2.5" stroke={color} strokeWidth={1.8} />
+      <Path d="M3 9.5h18" stroke={color} strokeWidth={1.8} />
+      <Path d="M8 3v4M16 3v4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx="12" cy="15" r="1.6" fill={color} />
+    </Svg>
+  );
+}
+
+function TabIconWrap({ focused, children }: { focused: boolean; children: ReactNode }) {
+  return <View style={focused ? tabS.activeIconWrap : tabS.iconWrap}>{children}</View>;
+}
+
+function MessagesTabIcon({ color, size, focused }: { color: string; size: number; focused: boolean }) {
   const { unreadMessages } = useUnread();
   return (
     <View>
       <MessagesIcon color={color} size={size} />
-      {unreadMessages > 0 && (
+      {unreadMessages > 0 && !focused && (
         <View style={{
           position: 'absolute', top: -2, right: -3,
           width: 8, height: 8, borderRadius: 4,
@@ -78,9 +94,13 @@ function MessagesTabIcon({ color, size }: { color: string; size: number }) {
   );
 }
 
+const ACTIVE_PILL = '#111827';
+
 function AppLayoutInner() {
   const insets = useSafeAreaInsets();
   const tabH = 52 + insets.bottom;
+  // An open conversation is a hidden route, so highlight the Messages tab manually
+  const inChannel = usePathname().startsWith('/channel');
 
   return (
     <Tabs
@@ -109,35 +129,55 @@ function AppLayoutInner() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => <HomeIcon color={color} size={20} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIconWrap focused={focused}>
+              <HomeIcon color={focused ? '#FFFFFF' : color} size={20} />
+            </TabIconWrap>
+          ),
         }}
       />
       <Tabs.Screen
-        name="search"
+        name="discover"
         options={{
-          title: 'Search',
-          tabBarIcon: ({ color }) => <SearchIcon color={color} size={20} />,
+          title: 'Discover',
+          tabBarIcon: ({ color, focused }) => (
+            <TabIconWrap focused={focused}>
+              <SearchIcon color={focused ? '#FFFFFF' : color} size={20} />
+            </TabIconWrap>
+          ),
         }}
       />
       <Tabs.Screen
         name="bookings"
         options={{
           title: 'Bookings',
-          tabBarIcon: ({ color }) => <BookingsIcon color={color} size={20} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIconWrap focused={focused}>
+              <BookingsIcon color={focused ? '#FFFFFF' : color} size={20} />
+            </TabIconWrap>
+          ),
         }}
       />
       <Tabs.Screen
         name="messages"
         options={{
           title: 'Messages',
-          tabBarIcon: ({ color }) => <MessagesTabIcon color={color} size={20} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIconWrap focused={focused || inChannel}>
+              <MessagesTabIcon color={focused || inChannel ? '#FFFFFF' : color} size={20} focused={focused || inChannel} />
+            </TabIconWrap>
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color }) => <ProfileIcon color={color} size={20} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIconWrap focused={focused}>
+              <ProfileIcon color={focused ? '#FFFFFF' : color} size={20} />
+            </TabIconWrap>
+          ),
         }}
       />
       <Tabs.Screen name="professional/[id]" options={{ href: null }} />
@@ -146,6 +186,11 @@ function AppLayoutInner() {
     </Tabs>
   );
 }
+
+const tabS = StyleSheet.create({
+  iconWrap: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
+  activeIconWrap: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: ACTIVE_PILL },
+});
 
 export default function AppLayout() {
   return (

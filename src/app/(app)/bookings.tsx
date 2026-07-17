@@ -10,33 +10,35 @@ import type { BookingStatus, IncomingRequest, MyBooking } from '../../data/booki
 
 // ─── Status colours ───────────────────────────────────────────────────────────
 
+// Muted, editorial status palette — gold for pending, sage for confirmed,
+// ink-gray for done, quiet brick for declined/cancelled.
 const STATUS_COLOR: Record<BookingStatus, string> = {
-  Pending: '#D97706',
-  Confirmed: '#16A34A',
-  Completed: '#999999',
-  Declined: '#DC2626',
-  Cancelled: '#DC2626',
+  Pending: '#9A7420',
+  Confirmed: '#3D6B4F',
+  Completed: '#6B7280',
+  Declined: '#A14545',
+  Cancelled: '#A14545',
 };
 
 const STATUS_BG: Record<BookingStatus, string> = {
-  Pending: '#FFFBEB',
-  Confirmed: '#F0FDF4',
-  Completed: '#F5F5F5',
-  Declined: '#FEF2F2',
-  Cancelled: '#FEF2F2',
+  Pending: '#FAF6ED',
+  Confirmed: '#F0F5F1',
+  Completed: '#F6F7F8',
+  Declined: '#FAF1F1',
+  Cancelled: '#FAF1F1',
 };
 
 const STATUS_BORDER: Record<BookingStatus, string> = {
-  Pending: '#FDE68A',
-  Confirmed: '#BBF7D0',
-  Completed: '#EBEBEB',
-  Declined: '#FECACA',
-  Cancelled: '#FECACA',
+  Pending: '#EBDFC3',
+  Confirmed: '#D7E4DA',
+  Completed: '#E5E7EB',
+  Declined: '#E8D3D3',
+  Cancelled: '#E8D3D3',
 };
 
-const DOT_MINE = '#111111';
-const DOT_CONFIRMED = '#16A34A';
-const DOT_PENDING = '#D97706';
+const DOT_MINE = '#101828';
+const DOT_CONFIRMED = '#3D6B4F';
+const DOT_PENDING = '#C8932A';
 const DOT_DONE = '#CCCCCC';
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
@@ -153,8 +155,8 @@ function StatusBadge({ status }: { status: BookingStatus }) {
 }
 
 const badge = StyleSheet.create({
-  wrap: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
-  text: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  wrap: { alignSelf: 'flex-start', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1 },
+  text: { fontSize: 10, fontWeight: '600', fontFamily: 'Inter_600SemiBold', letterSpacing: 0.8, textTransform: 'uppercase' },
 });
 
 function EmptyState({ title, sub }: { title: string; sub: string }) {
@@ -168,8 +170,8 @@ function EmptyState({ title, sub }: { title: string; sub: string }) {
 
 const empty = StyleSheet.create({
   wrap: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 36 },
-  title: { color: '#999999', fontSize: 17, fontWeight: '700', marginBottom: 8 },
-  sub: { color: '#BBBBBB', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  title: { color: '#999999', fontSize: 17, fontWeight: '700', fontFamily: 'Inter_700Bold', marginBottom: 8 },
+  sub: { color: '#BBBBBB', fontSize: 13, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 20 },
 });
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -177,7 +179,6 @@ const empty = StyleSheet.create({
 export default function BookingsScreen() {
   const router = useRouter();
   const { user, professionalId } = useAuth();
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [listTab, setListTab] = useState<'mine' | 'incoming'>('mine');
   const [selectedDate, setSelectedDate] = useState(todayISO());
   const [myBookings, setMyBookings] = useState<MyBooking[]>([]);
@@ -328,25 +329,81 @@ export default function BookingsScreen() {
     <View style={s.container}>
       {/* ── Header ── */}
       <View style={s.header}>
-        <Text style={s.headerLabel}>BOOKINGS</Text>
-        <View style={s.viewToggle}>
-          <TouchableOpacity
-            style={[s.viewBtn, viewMode === 'list' && s.viewBtnActive]}
-            onPress={() => setViewMode('list')}>
-            <Text style={[s.viewBtnText, viewMode === 'list' && s.viewBtnTextActive]}>List</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.viewBtn, viewMode === 'calendar' && s.viewBtnActive]}
-            onPress={() => setViewMode('calendar')}>
-            <Text style={[s.viewBtnText, viewMode === 'calendar' && s.viewBtnTextActive]}>Calendar</Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={s.headerLabel}>Bookings</Text>
       </View>
 
-      {/* ── LIST VIEW ── */}
-      {viewMode === 'list' && (
-        <>
-          <View style={s.tabRow}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* ── Calendar ── */}
+        <MiniCalendar
+          current={selectedDate}
+          selectedDate={selectedDate}
+          onDayPress={setSelectedDate}
+          markedDates={markedDates}
+        />
+
+        <View style={s.legend}>
+          <LegendDot color={DOT_MINE} label="My bookings" />
+          <LegendDot color={DOT_CONFIRMED} label="Confirmed" />
+          <LegendDot color={DOT_PENDING} label="Pending" />
+          <LegendDot color={DOT_DONE} label="Completed" />
+        </View>
+
+        {/* ── Selected day ── */}
+        <View style={s.daySection}>
+          <Text style={s.dayLabel}>{formatDayLabel(selectedDate)}</Text>
+
+          {selectedDayItems.length === 0 ? (
+            <View style={s.dayEmpty}>
+              <Text style={s.dayEmptyText}>No bookings on this day</Text>
+            </View>
+          ) : (
+            selectedDayItems.map((item) => {
+              if (item.kind === 'mine') {
+                const b = item.booking;
+                return (
+                  <TouchableOpacity
+                    key={`mine-${b.id}`}
+                    style={[s.dayCard, { borderLeftColor: b.status === 'Completed' ? DOT_DONE : DOT_MINE }]}
+                    onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id, type: 'mine' } } as any)}
+                    activeOpacity={0.8}>
+                    <Image source={{ uri: b.photo }} style={s.dayPhoto} />
+                    <View style={s.dayCardBody}>
+                      <View style={s.dayCardTop}>
+                        <Text style={s.dayCardName}>{b.professional}</Text>
+                        <StatusBadge status={b.status} />
+                      </View>
+                      <Text style={s.dayCardRole}>{b.role}</Text>
+                      <Text style={s.dayCardMeta}>📍 {b.location}  ·  {b.type}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              } else {
+                const r = item.booking;
+                const color = item.status === 'Confirmed' ? DOT_CONFIRMED : item.status === 'Pending' ? DOT_PENDING : DOT_DONE;
+                return (
+                  <TouchableOpacity
+                    key={`incoming-${r.id}`}
+                    style={[s.dayCard, { borderLeftColor: color }]}
+                    onPress={() => router.push({ pathname: '/booking/[id]', params: { id: r.id, type: 'incoming' } } as any)}
+                    activeOpacity={0.8}>
+                    <Image source={{ uri: r.photo }} style={s.dayPhoto} />
+                    <View style={s.dayCardBody}>
+                      <View style={s.dayCardTop}>
+                        <Text style={s.dayCardName}>{r.from}</Text>
+                        <StatusBadge status={item.status} />
+                      </View>
+                      <Text style={s.dayCardRole}>Booking request</Text>
+                      <Text style={s.dayCardMeta}>📍 {r.location}  ·  {r.type}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              }
+            })
+          )}
+        </View>
+
+        {/* ── All bookings ── */}
+        <View style={s.tabRow}>
             <TouchableOpacity
               style={[s.tab, listTab === 'mine' && s.tabActive]}
               onPress={() => setListTab('mine')}>
@@ -361,7 +418,7 @@ export default function BookingsScreen() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={s.list} showsVerticalScrollIndicator={false}>
+          <View style={s.list}>
             {loading ? (
               <View style={{ alignItems: 'center', paddingTop: 60 }}>
                 <ActivityIndicator color="#111111" />
@@ -435,83 +492,8 @@ export default function BookingsScreen() {
               )
             )}
             <View style={{ height: 40 }} />
-          </ScrollView>
-        </>
-      )}
-
-      {/* ── CALENDAR VIEW ── */}
-      {viewMode === 'calendar' && (
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <MiniCalendar
-            current={selectedDate}
-            selectedDate={selectedDate}
-            onDayPress={setSelectedDate}
-            markedDates={markedDates}
-          />
-
-          <View style={s.legend}>
-            <LegendDot color={DOT_MINE} label="My bookings" />
-            <LegendDot color={DOT_CONFIRMED} label="Confirmed" />
-            <LegendDot color={DOT_PENDING} label="Pending" />
-            <LegendDot color={DOT_DONE} label="Completed" />
           </View>
-
-          <View style={s.daySection}>
-            <Text style={s.dayLabel}>{formatDayLabel(selectedDate)}</Text>
-
-            {selectedDayItems.length === 0 ? (
-              <View style={s.dayEmpty}>
-                <Text style={s.dayEmptyText}>No bookings on this day</Text>
-              </View>
-            ) : (
-              selectedDayItems.map((item) => {
-                if (item.kind === 'mine') {
-                  const b = item.booking;
-                  return (
-                    <TouchableOpacity
-                      key={`mine-${b.id}`}
-                      style={[s.dayCard, { borderLeftColor: b.status === 'Completed' ? DOT_DONE : DOT_MINE }]}
-                      onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id, type: 'mine' } } as any)}
-                      activeOpacity={0.8}>
-                      <Image source={{ uri: b.photo }} style={s.dayPhoto} />
-                      <View style={s.dayCardBody}>
-                        <View style={s.dayCardTop}>
-                          <Text style={s.dayCardName}>{b.professional}</Text>
-                          <StatusBadge status={b.status} />
-                        </View>
-                        <Text style={s.dayCardRole}>{b.role}</Text>
-                        <Text style={s.dayCardMeta}>📍 {b.location}  ·  {b.type}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                } else {
-                  const r = item.booking;
-                  const color = item.status === 'Confirmed' ? DOT_CONFIRMED : item.status === 'Pending' ? DOT_PENDING : DOT_DONE;
-                  return (
-                    <TouchableOpacity
-                      key={`incoming-${r.id}`}
-                      style={[s.dayCard, { borderLeftColor: color }]}
-                      onPress={() => router.push({ pathname: '/booking/[id]', params: { id: r.id, type: 'incoming' } } as any)}
-                      activeOpacity={0.8}>
-                      <Image source={{ uri: r.photo }} style={s.dayPhoto} />
-                      <View style={s.dayCardBody}>
-                        <View style={s.dayCardTop}>
-                          <Text style={s.dayCardName}>{r.from}</Text>
-                          <StatusBadge status={item.status} />
-                        </View>
-                        <Text style={s.dayCardRole}>Booking request</Text>
-                        <Text style={s.dayCardMeta}>📍 {r.location}  ·  {r.type}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                }
-              })
-            )}
-          </View>
-
-          <View style={{ height: 48 }} />
-        </ScrollView>
-      )}
+      </ScrollView>
     </View>
   );
 }
@@ -528,7 +510,7 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 const ld = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  text: { fontSize: 11, color: '#999999' },
+  text: { fontSize: 11, fontFamily: 'Inter_400Regular', color: '#999999' },
 });
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -543,7 +525,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 3, color: '#AAAAAA' },
+  headerLabel: { fontSize: 28, fontWeight: '700', fontFamily: 'Lora_700Bold', letterSpacing: -0.3, color: '#1C2B4A' },
 
   viewToggle: {
     flexDirection: 'row',
@@ -555,10 +537,10 @@ const s = StyleSheet.create({
   },
   viewBtn: { paddingHorizontal: 14, paddingVertical: 7 },
   viewBtnActive: { backgroundColor: '#111111' },
-  viewBtnText: { fontSize: 12, fontWeight: '600', color: '#AAAAAA' },
+  viewBtnText: { fontSize: 12, fontWeight: '600', fontFamily: 'Inter_600SemiBold', color: '#AAAAAA' },
   viewBtnTextActive: { color: '#FFFFFF' },
 
-  tabRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 14, gap: 8 },
+  tabRow: { flexDirection: 'row', paddingHorizontal: 16, marginTop: 28, marginBottom: 14, gap: 8 },
   tab: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -568,7 +550,7 @@ const s = StyleSheet.create({
     borderColor: '#EBEBEB',
   },
   tabActive: { backgroundColor: '#111111', borderColor: '#111111' },
-  tabText: { fontSize: 13, fontWeight: '600', color: '#999999' },
+  tabText: { fontSize: 13, fontWeight: '600', fontFamily: 'Inter_600SemiBold', color: '#999999' },
   tabTextActive: { color: '#FFFFFF' },
 
   list: { flex: 1, paddingHorizontal: 16 },
@@ -584,16 +566,16 @@ const s = StyleSheet.create({
   photo: { width: 52, height: 52, borderRadius: 26, marginRight: 12, marginTop: 2 },
   cardBody: { flex: 1 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
-  name: { color: '#111111', fontSize: 15, fontWeight: '700', flex: 1, marginRight: 8 },
-  role: { color: '#666666', fontSize: 12, marginBottom: 6 },
-  meta: { color: '#999999', fontSize: 12, marginBottom: 2 },
-  type: { color: '#555555', fontSize: 12, fontWeight: '500', marginTop: 6 },
-  note: { color: '#888888', fontSize: 12, lineHeight: 17, marginTop: 6, fontStyle: 'italic' },
+  name: { color: '#111111', fontSize: 13.5, fontWeight: '600', fontFamily: 'Inter_600SemiBold', flex: 1, marginRight: 8 },
+  role: { color: '#666666', fontSize: 12, fontFamily: 'Inter_400Regular', marginBottom: 6 },
+  meta: { color: '#999999', fontSize: 12, fontFamily: 'Inter_400Regular', marginBottom: 2 },
+  type: { color: '#555555', fontSize: 12, fontWeight: '500', fontFamily: 'Inter_500Medium', marginTop: 6 },
+  note: { color: '#888888', fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 17, marginTop: 6, fontStyle: 'italic' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   btnAccept: { flex: 1, backgroundColor: '#111111', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
-  btnAcceptText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  btnAcceptText: { color: '#FFFFFF', fontWeight: '700', fontFamily: 'Inter_700Bold', fontSize: 13 },
   btnDecline: { flex: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: '#EBEBEB' },
-  btnDeclineText: { color: '#999999', fontSize: 13 },
+  btnDeclineText: { color: '#999999', fontSize: 13, fontFamily: 'Inter_400Regular' },
 
   legend: {
     flexDirection: 'row',
@@ -611,7 +593,7 @@ const s = StyleSheet.create({
   daySection: { paddingHorizontal: 16 },
   dayLabel: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '700', fontFamily: 'Inter_700Bold',
     letterSpacing: 2,
     color: '#AAAAAA',
     marginBottom: 12,
@@ -625,7 +607,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EBEBEB',
   },
-  dayEmptyText: { color: '#BBBBBB', fontSize: 14 },
+  dayEmptyText: { color: '#BBBBBB', fontSize: 14, fontFamily: 'Inter_400Regular' },
 
   dayCard: {
     backgroundColor: '#FFFFFF',
@@ -640,7 +622,7 @@ const s = StyleSheet.create({
   dayPhoto: { width: 46, height: 46, borderRadius: 23, marginRight: 12 },
   dayCardBody: { flex: 1 },
   dayCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 },
-  dayCardName: { color: '#111111', fontSize: 14, fontWeight: '700', flex: 1, marginRight: 8 },
-  dayCardRole: { color: '#666666', fontSize: 12, marginBottom: 4 },
-  dayCardMeta: { color: '#999999', fontSize: 11 },
+  dayCardName: { color: '#111111', fontSize: 13, fontWeight: '600', fontFamily: 'Inter_600SemiBold', flex: 1, marginRight: 8 },
+  dayCardRole: { color: '#666666', fontSize: 12, fontFamily: 'Inter_400Regular', marginBottom: 4 },
+  dayCardMeta: { color: '#999999', fontSize: 11, fontFamily: 'Inter_400Regular' },
 });

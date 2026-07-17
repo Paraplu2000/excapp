@@ -170,13 +170,13 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   navBtn: { padding: 6 },
-  navArrow: { fontSize: 24, color: '#111111', lineHeight: 26 },
-  monthLabel: { fontSize: 15, fontWeight: '700', color: '#111111' },
+  navArrow: { fontSize: 24, fontFamily: 'Inter_400Regular', color: '#111111', lineHeight: 26 },
+  monthLabel: { fontSize: 15, fontWeight: '700', fontFamily: 'Lora_700Bold', color: '#101828' },
 
   dayHeaders: { flexDirection: 'row', marginBottom: 4 },
   dayHeader: {
     flex: 1, textAlign: 'center', fontSize: 11,
-    fontWeight: '600', color: '#AAAAAA', paddingBottom: 4,
+    fontWeight: '600', fontFamily: 'Inter_600SemiBold', color: '#AAAAAA', paddingBottom: 4,
   },
 
   row: { flexDirection: 'row' },
@@ -190,8 +190,8 @@ const s = StyleSheet.create({
   circle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   circleSelected: { backgroundColor: '#111111' },
 
-  dayText: { fontSize: 14, fontWeight: '500', color: '#111111' },
-  dayTextSelected: { color: '#FFFFFF', fontWeight: '700' },
+  dayText: { fontSize: 14, fontWeight: '500', fontFamily: 'Inter_500Medium', color: '#111111' },
+  dayTextSelected: { color: '#FFFFFF', fontWeight: '700', fontFamily: 'Inter_700Bold' },
   dayTextPast: { color: '#CCCCCC' },
 
   summary: {
@@ -205,7 +205,7 @@ const s = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 6,
   },
-  summaryText: { fontSize: 13, fontWeight: '600', color: '#111111', textAlign: 'center' },
-  summaryHint: { color: '#AAAAAA', fontWeight: '400' },
-  clearText: { fontSize: 12, color: '#999999', textDecorationLine: 'underline' },
+  summaryText: { fontSize: 13, fontWeight: '600', fontFamily: 'Inter_600SemiBold', color: '#111111', textAlign: 'center' },
+  summaryHint: { color: '#AAAAAA', fontWeight: '400', fontFamily: 'Inter_400Regular' },
+  clearText: { fontSize: 12, fontFamily: 'Inter_400Regular', color: '#999999', textDecorationLine: 'underline' },
 });

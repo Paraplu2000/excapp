@@ -1,4 +1,18 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(curl -sI \"http://localhost:8096/assets/?unstable_path=.%2Fassets%2Ffonts/Inter_700Bold.ttf\")",
+      "Bash(grep -v \"^\\\\s*//\")",
+      "Bash(node \"C:\\\\Users\\\\elisy\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-elisy-excapp\\\\90681e1b-23dc-4ab4-98e5-bfc65f58bca0\\\\scratchpad\\\\seed-demo-profiles.js\")",
+      "Bash(npm install *)",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/@expo-google-fonts/lora/package.json'\\).version\\)\")",
+      "Bash(npx expo *)",
+      "PowerShell($p = \\(Get-NetTCPConnection -LocalPort 8096 -State Listen -ErrorAction SilentlyContinue\\).OwningProcess | Select-Object -Unique -First 1; if \\($p\\) { Stop-Process -Id $p -Force -Confirm:$false; \"killed $p\" } else { \"nothing on 8096\" })",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"http://localhost:8096/\")",
+      "Bash(node \"C:\\\\Users\\\\elisy\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-elisy-excapp\\\\90681e1b-23dc-4ab4-98e5-bfc65f58bca0\\\\scratchpad\\\\font-codemod.js\" \"src/app/\\(app\\)/index.tsx\" \"src/app/\\(app\\)/bookings.tsx\" \"src/components/MiniCalendar.tsx\" \"src/components/DateRangePicker.tsx\")"
+    ]
+  },
   "enabledPlugins": {
     "expo@claude-plugins-official": true
   }

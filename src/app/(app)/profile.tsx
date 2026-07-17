@@ -17,6 +17,8 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
+import Svg, { Circle, Path } from 'react-native-svg';
+import VerifiedBadge from '../../components/VerifiedBadge';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
 import type { AnyProfile, CareProfile, FreelancerProfile } from '../../context/auth';
@@ -72,6 +74,33 @@ const ROLE_LABELS: Record<string, string> = {
 const PRACTICE_LABELS: Record<string, string> = {
   mobile: 'Mobile only', clinic: 'Clinic-based', both: 'Both mobile & clinic',
 };
+
+function PinIcon({ size = 13, color = '#888888' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 21s-6.5-5.6-6.5-10.2a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+      <Circle cx="12" cy="10.5" r="2.3" stroke={color} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+function MedalIcon({ size = 22, color = '#C8932A' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="15.5" r="4.5" stroke={color} strokeWidth={1.7} />
+      <Path d="M9.4 11.4 6.5 3h4L12 7l1.5-4h4l-2.9 8.4" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function CameraGlyph({ size = 13, color = '#FFFFFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 20.5H4A1.5 1.5 0 0 1 2.5 19V9A1.5 1.5 0 0 1 4 7.5z" stroke={color} strokeWidth={1.9} strokeLinejoin="round" />
+      <Circle cx="12" cy="13.5" r="3.4" stroke={color} strokeWidth={1.9} />
+    </Svg>
+  );
+}
 
 // ─── Small helpers ────────────────────────────────────────────────────────────
 
@@ -147,12 +176,11 @@ const rr = StyleSheet.create({
   textSelected: { color: '#111111', fontWeight: '600' },
 });
 
-function SettingRow({ icon, label, value, onPress, last, danger }: {
-  icon: string; label: string; value?: string; onPress?: () => void; last?: boolean; danger?: boolean;
+function SettingRow({ label, value, onPress, last, danger }: {
+  label: string; value?: string; onPress?: () => void; last?: boolean; danger?: boolean;
 }) {
   return (
     <TouchableOpacity style={[sr.row, !last && sr.border]} onPress={onPress} activeOpacity={0.7}>
-      <Text style={sr.icon}>{icon}</Text>
       <View style={sr.body}>
         <Text style={[sr.label, danger && sr.labelDanger]}>{label}</Text>
         {value ? <Text style={sr.value}>{value}</Text> : null}
@@ -185,6 +213,9 @@ export default function ProfileScreen() {
   const [clientPhotoUrl, setClientPhotoUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<AnyProfile | null>(profile ? { ...profile } : null);
   const [profReviews, setProfReviews] = useState<any[]>([]);
+  const [allHighlights, setAllHighlights] = useState<any[]>([]);
+  const [isVerified, setIsVerified] = useState(false);
+  const [workDraft, setWorkDraft] = useState<{ year: string; title: string; location: string }[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [replyInputId, setReplyInputId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
@@ -210,8 +241,14 @@ export default function ProfileScreen() {
         .then(({ data }) => { if ((data as any)?.photo_url) setClientPhotoUrl((data as any).photo_url); });
     }
     if (professionalId) {
-      supabase.from('professionals').select('banner_url').eq('id', professionalId).single()
-        .then(({ data }) => { if ((data as any)?.banner_url) setBannerUrl((data as any).banner_url); });
+      supabase.from('professionals').select('*').eq('id', professionalId).single()
+        .then(({ data }) => {
+          if ((data as any)?.banner_url) setBannerUrl((data as any).banner_url);
+          setIsVerified(!!(data as any)?.is_verified);
+          const hl = ((data as any)?.career_highlights ?? []) as any[];
+          setAllHighlights(hl);
+          setWorkDraft(hl.filter((h) => h?.kind === 'work').map((h) => ({ year: h.year ?? '', title: h.title ?? '', location: h.location ?? '' })));
+        });
     }
   }, [user?.id, professionalId]);
 
@@ -233,6 +270,27 @@ export default function ProfileScreen() {
   const roleKey = isFreelancer ? fp.role : cp.discipline;
   const roleLabel = ROLE_LABELS[roleKey] ?? roleKey;
 
+  // Derived data for the mockup-style view mode — real fields only
+  const avgRating = profReviews.length > 0
+    ? profReviews.reduce((sum, r) => sum + (r.rating ?? 0), 0) / profReviews.length
+    : null;
+  const viewCredentials = isFreelancer
+    ? (fp.licences ?? [])
+    : [...(cp.qualifications ?? []), ...(cp.memberships ?? [])];
+  const viewTags = isFreelancer ? (fp.specialisms ?? []) : (cp.services ?? []);
+  const viewWork = allHighlights.filter((h: any) => h?.kind === 'work');
+  const viewStats = isFreelancer
+    ? [
+        { value: fp.experienceLevel || '—', label: 'Level' },
+        { value: fp.dayRate ? `€${fp.dayRate}` : '—', label: 'Day Rate' },
+        { value: String(profReviews.length), label: 'Reviews' },
+      ]
+    : [
+        { value: cp.sessionRate ? `€${cp.sessionRate}` : '—', label: 'Session Rate' },
+        { value: String(cp.services?.length ?? 0), label: 'Services' },
+        { value: String(profReviews.length), label: 'Reviews' },
+      ];
+
   function set(key: string, value: any) {
     setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
@@ -243,6 +301,16 @@ export default function ProfileScreen() {
       const arr = ((prev as any)[key] ?? []) as string[];
       return { ...prev, [key]: arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val] };
     });
+  }
+
+  function updWork(i: number, key: 'year' | 'title' | 'location', val: string) {
+    setWorkDraft((p) => p.map((w, idx) => (idx === i ? { ...w, [key]: val } : w)));
+  }
+  function rmWork(i: number) {
+    setWorkDraft((p) => p.filter((_, idx) => idx !== i));
+  }
+  function addWork() {
+    setWorkDraft((p) => [...p, { year: '', title: '', location: '' }]);
   }
 
   async function handleSave() {
@@ -256,8 +324,16 @@ export default function ProfileScreen() {
       const d = draft as CareProfile;
       row = { name: d.name, location: d.location, bio: d.bio, availability: d.availability, session_rate: d.sessionRate, qualifications: d.qualifications, services: d.services, memberships: d.memberships, practice_type: d.practiceType, coverage_area: d.coverageArea, route_based: d.routeBased };
     }
+    // Preserve non-work highlight entries; replace work entries with the edited list
+    const mergedHighlights = [
+      ...allHighlights.filter((h: any) => h?.kind !== 'work'),
+      ...workDraft.filter((w) => w.title.trim()).map((w) => ({ ...w, kind: 'work' })),
+    ];
+    row.career_highlights = mergedHighlights;
+
     const { error } = await supabase.from('professionals').update(row).eq('user_id', user.id);
     if (error) { Alert.alert('Error saving', error.message); setSaving(false); return; }
+    setAllHighlights(mergedHighlights);
     await supabase.from('profiles').update({ name: (draft as any).name }).eq('id', user.id);
     updateProfile(draft);
     setSaving(false);
@@ -366,12 +442,26 @@ export default function ProfileScreen() {
     setLicenseUploading(false);
   }
 
-  function handleCancel() { setDraft(profile ? { ...profile } : null); setEditing(false); }
+  function handleCancel() {
+    setDraft(profile ? { ...profile } : null);
+    setWorkDraft(allHighlights.filter((h: any) => h?.kind === 'work').map((h: any) => ({ year: h.year ?? '', title: h.title ?? '', location: h.location ?? '' })));
+    setEditing(false);
+  }
+
+  function doLogout() {
+    logout();
+    router.replace('/(onboarding)' as any);
+  }
 
   function handleLogout() {
+    // RN's Alert is a no-op on web, so use the browser's confirm dialog there
+    if (Platform.OS === 'web') {
+      if ((globalThis as any).confirm?.('Sign out? This will return you to the welcome screen.')) doLogout();
+      return;
+    }
     Alert.alert('Sign out', 'This will return you to the welcome screen.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => { logout(); router.replace('/(onboarding)' as any); } },
+      { text: 'Sign out', style: 'destructive', onPress: doLogout },
     ]);
   }
 
@@ -417,7 +507,56 @@ export default function ProfileScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
 
-        {/* ── Hero — ALL USERS ── */}
+        {/* ── Hero — mockup-style view mode for professionals ── */}
+        {profile && !editing ? (
+          <View style={v.hero}>
+            <TouchableOpacity style={v.banner} onPress={pickBanner} disabled={uploadingBanner} activeOpacity={0.9}>
+              {bannerUrl ? (
+                <Image source={{ uri: bannerUrl }} style={v.bannerImg} resizeMode="cover" />
+              ) : (
+                <View style={v.bannerPlaceholder}>
+                  {uploadingBanner ? <ActivityIndicator color="#FFFFFF" /> : <Text style={v.bannerPlaceholderText}>Tap to add a cover photo</Text>}
+                </View>
+              )}
+            </TouchableOpacity>
+            <View style={v.heroBody}>
+              <TouchableOpacity style={v.avatarWrap} onPress={pickPhoto} disabled={uploadingPhoto} activeOpacity={0.85}>
+                {displayPhoto ? (
+                  <Image source={{ uri: displayPhoto }} style={v.avatarImg} />
+                ) : (
+                  <View style={v.avatarFallback}><Text style={v.avatarInitials}>{initials}</Text></View>
+                )}
+                <View style={v.avatarEditBadge}>
+                  {uploadingPhoto ? <ActivityIndicator size="small" color="#FFFFFF" /> : <CameraGlyph />}
+                </View>
+              </TouchableOpacity>
+              <View style={v.nameRow}>
+                <View style={{ flex: 1 }}>
+                  <View style={v.nameLine}>
+                    <Text style={v.name}>{displayName}</Text>
+                    {isVerified ? <VerifiedBadge size={15} /> : null}
+                  </View>
+                  <Text style={v.role}>{roleLabel}</Text>
+                  <View style={v.locationRow}>
+                    <PinIcon />
+                    <Text style={v.location}>{(fp.location ?? cp.location) || 'Location not set'}</Text>
+                  </View>
+                </View>
+                {avgRating != null && (
+                  <View style={v.ratingBlock}>
+                    <Text style={v.ratingNumber}>{avgRating.toFixed(1)}</Text>
+                    <View style={{ flexDirection: 'row' }}>
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <Text key={i} style={{ fontSize: 11, color: i <= Math.round(avgRating) ? '#D97706' : '#DDDDDD' }}>★</Text>
+                      ))}
+                    </View>
+                    <Text style={v.ratingCount}>({profReviews.length})</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+        ) : (
         <View style={s.heroSection}>
           {/* Banner — professionals only */}
           {profile && (
@@ -429,7 +568,6 @@ export default function ProfileScreen() {
                   {uploadingBanner
                     ? <ActivityIndicator color="#FFFFFF" />
                     : <>
-                        <Text style={s.bannerEmptyIcon}>🖼️</Text>
                         <Text style={s.bannerEmptyText}>Tap to add a cover photo</Text>
                       </>}
                 </View>
@@ -438,7 +576,7 @@ export default function ProfileScreen() {
                 <View style={s.bannerEditBadge}>
                   {uploadingBanner
                     ? <ActivityIndicator size="small" color="#FFFFFF" />
-                    : <Text style={s.bannerEditText}>✏️ Edit cover</Text>}
+                    : <Text style={s.bannerEditText}>Edit cover</Text>}
                 </View>
               )}
             </TouchableOpacity>
@@ -455,7 +593,7 @@ export default function ProfileScreen() {
             <View style={s.photoOverlay}>
               {uploadingPhoto
                 ? <ActivityIndicator size="small" color="#FFFFFF" />
-                : <Text style={s.photoOverlayText}>📷</Text>}
+                : <CameraGlyph />}
             </View>
           </TouchableOpacity>
 
@@ -474,18 +612,87 @@ export default function ProfileScreen() {
           <Text style={s.heroEmail}>{user?.email}</Text>
           {profile && (
             <>
-              <View style={s.verifiedBadge}>
-                <Text style={s.verifiedText}>✓  VERIFIED PRO</Text>
-              </View>
+              {isVerified && (
+                <View style={s.verifiedBadge}>
+                  <Text style={s.verifiedText}>✓  VERIFIED PRO</Text>
+                </View>
+              )}
               <Text style={s.heroRole}>{roleLabel}</Text>
-              <Text style={s.heroLocation}>📍 {(fp.location ?? cp.location) || 'Location not set'}</Text>
+              <Text style={s.heroLocation}>{(fp.location ?? cp.location) || 'Location not set'}</Text>
             </>
           )}
         </View>
+        )}
+
+        {/* ── Mockup-style view sections ── */}
+        {profile && draft && !editing && (
+          <>
+            <View style={v.statsRow}>
+              {viewStats.map((st) => (
+                <View key={st.label} style={v.statCard}>
+                  <Text style={v.statValue} numberOfLines={1}>{st.value}</Text>
+                  <Text style={v.statLabel}>{st.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={s.section}>
+              <Text style={v.sectionTitle}>About</Text>
+              <Text style={v.aboutText}>
+                {(fp.bio ?? cp.bio) || <Text style={s.emptyText}>Add a bio to your profile.</Text>}
+              </Text>
+            </View>
+
+            {viewCredentials.length > 0 && (
+              <View style={s.section}>
+                <Text style={v.sectionTitle}>Credentials</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={v.credRow}>
+                  {viewCredentials.map((c) => (
+                    <View key={c} style={v.credCard}>
+                      <MedalIcon />
+                      <Text style={v.credLabel} numberOfLines={2}>{c}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {viewTags.length > 0 && (
+              <View style={s.section}>
+                <Text style={v.sectionTitle}>{isFreelancer ? 'Specialisms' : 'Services'}</Text>
+                <View style={v.tagWrap}>
+                  {viewTags.map((t) => (
+                    <View key={t} style={v.tag}><Text style={v.tagText}>{t}</Text></View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {viewWork.length > 0 && (
+              <View style={s.section}>
+                <Text style={v.sectionTitle}>Work History</Text>
+                <View style={wh.card}>
+                  {viewWork.map((w: any, i: number) => (
+                    <View key={i} style={[wh.row, i < viewWork.length - 1 && wh.border]}>
+                      <Text style={wh.period}>{w.year}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={wh.jobTitle}>{w.title}</Text>
+                        {!!w.location && <Text style={wh.sub}>{w.location}</Text>}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+          </>
+        )}
 
         {/* ── Professional profile sections ── */}
         {profile && draft && (
           <>
+            {editing && (
+            <>
             <View style={s.section}>
               <SectionLabel title="ABOUT" />
               {editing ? (
@@ -570,6 +777,26 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )}
+            </View>
+
+            <View style={s.section}>
+              <SectionLabel title="WORK HISTORY" />
+              {workDraft.map((w, i) => (
+                <View key={i} style={wh.editCard}>
+                  <TextInput style={wh.input} value={w.year} onChangeText={(t) => updWork(i, 'year', t)}
+                    placeholder="Period — e.g. 2019 – 2024" placeholderTextColor="#BBBBBB" />
+                  <TextInput style={wh.input} value={w.title} onChangeText={(t) => updWork(i, 'title', t)}
+                    placeholder="Role — e.g. Head Groom" placeholderTextColor="#BBBBBB" />
+                  <TextInput style={wh.input} value={w.location} onChangeText={(t) => updWork(i, 'location', t)}
+                    placeholder="Employer · Location" placeholderTextColor="#BBBBBB" />
+                  <TouchableOpacity onPress={() => rmWork(i)} hitSlop={8}>
+                    <Text style={wh.remove}>Remove</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+              <TouchableOpacity style={wh.addBtn} onPress={addWork} activeOpacity={0.7}>
+                <Text style={wh.addText}>Add position</Text>
+              </TouchableOpacity>
             </View>
 
             {isFreelancer && (
@@ -666,6 +893,9 @@ export default function ProfileScreen() {
               </>
             )}
 
+            </>
+            )}
+
             {/* Reviews */}
             <View style={s.section}>
               <SectionLabel title={`REVIEWS${profReviews.length > 0 ? `  ·  ${profReviews.length}` : ''}`} />
@@ -726,14 +956,14 @@ export default function ProfileScreen() {
         <View style={s.section}>
           <SectionLabel title="ACCOUNT" />
           <Card>
-            <SettingRow icon="🔑" label="Change Password" onPress={() => setChangePwVisible(true)} />
-            <SettingRow icon="🪪" label="License Verification"
-              value={licenseSubmitted ? 'Submitted — under review' : 'Upload your licence document'}
+            <SettingRow label="Change Password" onPress={() => setChangePwVisible(true)} />
+            <SettingRow label="ID Verification"
+              value={isVerified ? 'Verified' : licenseSubmitted ? 'Submitted — under review' : 'Verify your identity to get the blue badge'}
               onPress={() => setLicenseVisible(true)} />
-            <SettingRow icon="🔒" label="Privacy Settings" value="Who can see your profile" onPress={() => setPrivacyVisible(true)} />
-            <SettingRow icon="🔔" label="Notifications" value="Manage alerts" onPress={() => Alert.alert('Notifications', 'Push notification settings will be available in the next update.')} />
-            <SettingRow icon="💬" label="Help & Support" onPress={() => Alert.alert('Help & Support', 'For help, email us at support@equixconnect.com')} />
-            <SettingRow icon="📄" label="Terms & Privacy Policy" last onPress={() => Alert.alert('Terms & Privacy', 'Full terms and privacy policy available at equixconnect.com/legal')} />
+            <SettingRow label="Privacy Settings" value="Who can see your profile" onPress={() => setPrivacyVisible(true)} />
+            <SettingRow label="Notifications" value="Manage alerts" onPress={() => Alert.alert('Notifications', 'Push notification settings will be available in the next update.')} />
+            <SettingRow label="Help & Support" onPress={() => Alert.alert('Help & Support', 'For help, email us at support@equixconnect.com')} />
+            <SettingRow label="Terms & Privacy Policy" last onPress={() => Alert.alert('Terms & Privacy', 'Full terms and privacy policy available at equixconnect.com/legal')} />
           </Card>
 
           <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
@@ -772,8 +1002,8 @@ export default function ProfileScreen() {
           <TouchableOpacity style={m.backdrop} activeOpacity={1} onPress={() => setLicenseVisible(false)} />
           <View style={m.sheet}>
             <View style={m.handle} />
-            <Text style={m.title}>License Verification</Text>
-            <Text style={m.subtitle}>Upload a photo of your licence, certificate, or registration document. We'll review it within 24 hours and add the verified badge to your profile.</Text>
+            <Text style={m.title}>ID Verification</Text>
+            <Text style={m.subtitle}>Verify your identity to earn the blue verified badge. Upload a photo of your government ID, licence, or registration document — we'll review it within 24 hours. Automated checks via a certified ID provider are coming soon.</Text>
             {licenseSubmitted ? (
               <View style={m.submittedBox}>
                 <Text style={m.submittedIcon}>✅</Text>
@@ -838,9 +1068,9 @@ const s = StyleSheet.create({
   topSave: { color: '#111111', fontSize: 15, fontWeight: '700', textAlign: 'right' },
   topCancel: { color: '#999999', fontSize: 15 },
 
-  scroll: { paddingHorizontal: 16 },
+  scroll: {},
 
-  heroSection: { alignItems: 'center', paddingVertical: 20 },
+  heroSection: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 16 },
 
   bannerWrap: { width: '100%', height: 160, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1a1a2e' },
   bannerImg: { width: '100%', height: '100%' },
@@ -876,7 +1106,7 @@ const s = StyleSheet.create({
   heroRole: { fontSize: 14, color: '#666666', marginBottom: 4 },
   heroLocation: { fontSize: 12, color: '#999999' },
 
-  section: { marginBottom: 24 },
+  section: { marginBottom: 24, paddingHorizontal: 16 },
 
   bioInputWrap: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#EBEBEB' },
   bioLabelRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 6 },
@@ -949,4 +1179,94 @@ const m = StyleSheet.create({
   privacyLabel: { flex: 1 },
   privacyTitle: { fontSize: 15, fontWeight: '600', color: '#111111', marginBottom: 3 },
   privacySub: { fontSize: 12, color: '#999999' },
+});
+
+// ─── Mockup-style view-mode styles (matches professional/[id].tsx design) ────
+
+const v = StyleSheet.create({
+  hero: { marginBottom: 20 },
+  banner: { width: '100%', height: 210, backgroundColor: '#1a1a2e' },
+  bannerImg: { width: '100%', height: '100%' },
+  bannerPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  bannerPlaceholderText: { color: 'rgba(255,255,255,0.65)', fontSize: 13, fontFamily: 'Inter_500Medium' },
+
+  heroBody: { paddingHorizontal: 20 },
+  avatarWrap: { marginTop: -44, alignSelf: 'flex-start', marginBottom: 12 },
+  avatarImg: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#F5F5F5' },
+  avatarFallback: {
+    width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#F5F5F5',
+    backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center',
+  },
+  avatarInitials: { color: '#FFFFFF', fontSize: 30, fontFamily: 'Lora_700Bold' },
+  avatarEditBadge: {
+    position: 'absolute', bottom: 2, right: 2,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: '#F5F5F5',
+  },
+
+  nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
+  name: { fontSize: 23, color: '#101828', letterSpacing: -0.3, fontFamily: 'Lora_700Bold' },
+  verifiedDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1D9BF0', alignItems: 'center', justifyContent: 'center' },
+  verifiedCheck: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
+  role: { fontSize: 14, color: '#555555', marginBottom: 3, fontFamily: 'Inter_400Regular' },
+  location: { fontSize: 13, color: '#888888', fontFamily: 'Inter_400Regular' },
+  ratingBlock: { alignItems: 'flex-end' },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ratingNumber: { fontSize: 22, color: '#101828', fontFamily: 'Lora_700Bold' },
+  ratingCount: { fontSize: 12, color: '#999999', marginTop: 2, fontFamily: 'Inter_400Regular' },
+
+  statsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginBottom: 24 },
+  statCard: {
+    flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14,
+    borderWidth: 1, borderColor: '#EBEBEB', paddingVertical: 16, paddingHorizontal: 4, alignItems: 'center',
+  },
+  statValue: { fontSize: 16, color: '#101828', letterSpacing: -0.2, fontFamily: 'Lora_700Bold' },
+  statLabel: { fontSize: 11, color: '#999999', marginTop: 4, textAlign: 'center', fontFamily: 'Inter_400Regular' },
+
+  sectionTitle: { fontSize: 18, color: '#101828', letterSpacing: -0.2, marginBottom: 10, fontFamily: 'Inter_700Bold' },
+  aboutText: { fontSize: 13.5, color: '#444444', lineHeight: 21, fontFamily: 'Inter_400Regular' },
+
+  credRow: { gap: 10 },
+  credCard: {
+    width: 86, backgroundColor: '#FFFFFF', borderRadius: 12,
+    borderWidth: 1, borderColor: '#EBEBEB', paddingVertical: 14, paddingHorizontal: 8,
+    alignItems: 'center', gap: 8,
+  },
+  credLabel: { fontSize: 10, color: '#374151', textAlign: 'center', lineHeight: 13, fontFamily: 'Inter_600SemiBold' },
+
+  tagWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tag: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 7 },
+  tagText: { fontSize: 13, color: '#374151', fontFamily: 'Inter_500Medium' },
+});
+
+// ─── Work history (CV) styles ────────────────────────────────────────────────
+
+const wh = StyleSheet.create({
+  card: {
+    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14,
+    paddingHorizontal: 16, backgroundColor: '#FFFFFF',
+  },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 13 },
+  border: { borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  period: { width: 78, fontSize: 12, color: '#9CA3AF', marginTop: 1.5, fontFamily: 'Inter_500Medium' },
+  jobTitle: { fontSize: 14, color: '#101828', lineHeight: 19, fontFamily: 'Inter_600SemiBold' },
+  sub: { fontSize: 12, color: '#9CA3AF', marginTop: 1, fontFamily: 'Inter_400Regular' },
+
+  editCard: {
+    backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#EBEBEB',
+    padding: 12, marginBottom: 10, gap: 8,
+  },
+  input: {
+    borderWidth: 1, borderColor: '#EBEBEB', borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 9,
+    fontSize: 14, color: '#111111', backgroundColor: '#F9F9F9', fontFamily: 'Inter_400Regular',
+  },
+  remove: { color: '#A14545', fontSize: 13, fontFamily: 'Inter_500Medium', alignSelf: 'flex-end' },
+  addBtn: {
+    borderWidth: 1, borderColor: '#D1D5DB', borderStyle: 'dashed', borderRadius: 12,
+    paddingVertical: 12, alignItems: 'center',
+  },
+  addText: { color: '#374151', fontSize: 14, fontFamily: 'Inter_600SemiBold' },
 });

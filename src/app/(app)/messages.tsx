@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/auth';
 import { useUnread } from '../../context/unread';
@@ -15,6 +16,26 @@ type Conversation = {
   last_message_at: string | null;
 };
 
+const BLUE = '#208AEF';
+
+function PlusIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Line x1="12" y1="4" x2="12" y2="20" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
+      <Line x1="4" y1="12" x2="20" y2="12" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+      <Circle cx="11" cy="11" r="7" stroke="#AAAAAA" strokeWidth={2} />
+      <Line x1="16.5" y1="16.5" x2="21" y2="21" stroke="#AAAAAA" strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 export default function MessagesScreen() {
   const { user } = useAuth();
   const { setUnreadMessages } = useUnread();
@@ -22,6 +43,8 @@ export default function MessagesScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [readMap, setReadMap] = useState<Record<string, string>>({});
   const [photoMap, setPhotoMap] = useState<Record<string, string>>({});
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(
@@ -67,6 +90,7 @@ export default function MessagesScreen() {
 
     // Merge DB reads with any optimistic updates already in state,
     // keeping the LATER timestamp so a local "mark read on tap" is never overwritten
+    let mergedReads: Record<string, string> = {};
     setReadMap(prev => {
       const next = { ...prev };
       for (const r of readsRes.data ?? []) {
@@ -75,6 +99,7 @@ export default function MessagesScreen() {
           next[r.conversation_id] = r.last_read_at;
         }
       }
+      mergedReads = next;
       return next;
     });
 
@@ -92,6 +117,28 @@ export default function MessagesScreen() {
         if ((p as any).photo_url) pmap[p.id] = (p as any).photo_url;
       }
       setPhotoMap(pmap);
+    }
+
+    // Compute real unread counts per conversation from the messages table
+    if (convs.length > 0) {
+      const { data: incoming } = await supabase
+        .from('messages')
+        .select('conversation_id, sender_id, created_at, text')
+        .in('conversation_id', convs.map(c => c.id))
+        .neq('sender_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+
+      const counts: Record<string, number> = {};
+      for (const m of incoming ?? []) {
+        // Skip hidden reaction markers so likes don't inflate unread badges
+        if (/^\[\[(like|unlike):/.test((m as any).text ?? '')) continue;
+        const lastRead = mergedReads[m.conversation_id];
+        if (!lastRead || new Date(m.created_at) > new Date(lastRead)) {
+          counts[m.conversation_id] = (counts[m.conversation_id] ?? 0) + 1;
+        }
+      }
+      setUnreadCounts(counts);
     }
 
     setLoading(false);
@@ -117,14 +164,15 @@ export default function MessagesScreen() {
     const d = new Date(iso);
     const now = new Date();
     const days = Math.floor((now.getTime() - d.getTime()) / 86400000);
-    if (days === 0) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    if (days === 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     if (days === 1) return 'Yesterday';
-    if (days < 7) return d.toLocaleDateString('en-GB', { weekday: 'short' });
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    if (days < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
 
   function openConversation(c: Conversation) {
     setReadMap(prev => ({ ...prev, [c.id]: new Date().toISOString() }));
+    setUnreadCounts(prev => ({ ...prev, [c.id]: 0 }));
     router.push({ pathname: '/channel/[id]', params: { id: c.id } } as any);
   }
 
@@ -147,10 +195,34 @@ export default function MessagesScreen() {
     );
   }
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter(c => {
+      const name = otherName(c).toLowerCase();
+      const preview = (c.last_message ?? '').toLowerCase();
+      return name.includes(q) || preview.includes(q);
+    });
+  }, [conversations, query]);
+
   return (
     <View style={s.container}>
       <View style={s.header}>
         <Text style={s.title}>Messages</Text>
+        <TouchableOpacity style={s.composeBtn} activeOpacity={0.8} onPress={() => router.push('/' as any)}>
+          <PlusIcon />
+        </TouchableOpacity>
+      </View>
+
+      <View style={s.searchBar}>
+        <SearchIcon />
+        <TextInput
+          style={s.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search messages"
+          placeholderTextColor="#ABABAB"
+        />
       </View>
 
       {loading ? (
@@ -161,17 +233,22 @@ export default function MessagesScreen() {
           <Text style={s.emptyTitle}>No conversations yet</Text>
           <Text style={s.emptySub}>Tap "Send Message" on a professional's profile to start a chat</Text>
         </View>
+      ) : filtered.length === 0 ? (
+        <View style={s.center}>
+          <Text style={s.emptyTitle}>No results</Text>
+          <Text style={s.emptySub}>Try a different search</Text>
+        </View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false}>
-          {conversations.map((c) => {
+          {filtered.map((c) => {
             const name = otherName(c);
             const uid = otherUserId(c);
             const photo = photoMap[uid];
-            const unread = isUnread(c);
+            const unread = unreadCounts[c.id] ?? 0;
             return (
               <TouchableOpacity
                 key={c.id}
-                style={[s.thread, unread && s.threadUnread]}
+                style={s.thread}
                 activeOpacity={0.7}
                 onPress={() => openConversation(c)}
                 onLongPress={() => confirmDelete(c)}
@@ -184,18 +261,22 @@ export default function MessagesScreen() {
                       <Text style={s.avatarText}>{name[0]?.toUpperCase() ?? '?'}</Text>
                     </View>
                   )}
-                  {unread && <View style={s.avatarBadge} />}
                 </View>
                 <View style={s.threadBody}>
                   <View style={s.threadTop}>
-                    <Text style={[s.threadName, unread && s.threadNameUnread]} numberOfLines={1}>{name}</Text>
-                    <Text style={[s.threadTime, unread && s.threadTimeUnread]}>
-                      {formatTime(c.last_message_at)}
-                    </Text>
+                    <Text style={s.threadName} numberOfLines={1}>{name}</Text>
+                    <Text style={s.threadTime}>{formatTime(c.last_message_at)}</Text>
                   </View>
-                  <Text style={[s.threadPreview, unread && s.threadPreviewUnread]} numberOfLines={1}>
-                    {c.last_message ?? 'No messages yet'}
-                  </Text>
+                  <View style={s.threadBottom}>
+                    <Text style={s.threadPreview} numberOfLines={1}>
+                      {c.last_message ?? 'No messages yet'}
+                    </Text>
+                    {unread > 0 && (
+                      <View style={s.unreadBadge}>
+                        <Text style={s.unreadBadgeText}>{unread > 9 ? '9+' : unread}</Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
               </TouchableOpacity>
             );
@@ -206,46 +287,60 @@ export default function MessagesScreen() {
   );
 }
 
-const BLUE = '#208AEF';
-
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F5F5', paddingTop: 60 },
-  header: { paddingHorizontal: 20, marginBottom: 20 },
-  title: { fontSize: 26, fontWeight: '800', color: '#111111', letterSpacing: -0.5 },
+  container: { flex: 1, backgroundColor: '#FFFFFF', paddingTop: 60 },
+
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, marginBottom: 16,
+  },
+  title: { fontSize: 30, color: '#1C2B4A', letterSpacing: -0.3, fontFamily: 'Lora_700Bold' },
+  composeBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: '#1C2B4A', alignItems: 'center', justifyContent: 'center',
+  },
+
+  searchBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginHorizontal: 20, marginBottom: 18,
+    backgroundColor: '#F2F2F5', borderRadius: 22,
+    paddingHorizontal: 16, height: 44,
+  },
+  searchInput: {
+    flex: 1, fontSize: 15, color: '#111111', fontFamily: 'Inter_400Regular',
+    paddingVertical: 0,
+  },
+
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   emptyIcon: { fontSize: 44, marginBottom: 14 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#111111', marginBottom: 6, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: '#999999', textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontSize: 17, color: '#111111', marginBottom: 6, textAlign: 'center', fontFamily: 'Inter_700Bold' },
+  emptySub: { fontSize: 13, color: '#999999', textAlign: 'center', lineHeight: 19, fontFamily: 'Inter_400Regular' },
 
   thread: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: '#F0F0F0', gap: 12,
+    paddingHorizontal: 20, paddingVertical: 15, gap: 14,
   },
-  threadUnread: { backgroundColor: '#EFF6FF' },
 
-  avatarWrap: { position: 'relative', flexShrink: 0 },
+  avatarWrap: { flexShrink: 0 },
   avatar: {
-    width: 48, height: 48, borderRadius: 24,
+    width: 54, height: 54, borderRadius: 27,
     backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center',
   },
-  avatarImg: { width: 48, height: 48, borderRadius: 24 },
-  avatarBadge: {
-    position: 'absolute', top: 0, right: 0,
-    width: 14, height: 14, borderRadius: 7,
-    backgroundColor: BLUE, borderWidth: 2, borderColor: '#EFF6FF',
-  },
-  avatarText: { color: '#FFFFFF', fontWeight: '700', fontSize: 17 },
+  avatarImg: { width: 54, height: 54, borderRadius: 27 },
+  avatarText: { color: '#FFFFFF', fontSize: 18, fontFamily: 'Inter_700Bold' },
 
   threadBody: { flex: 1, minWidth: 0 },
-  threadTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3, gap: 8 },
+  threadTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 },
 
-  threadName: { fontSize: 15, color: '#111111', fontWeight: '500', flex: 1 },
-  threadNameUnread: { fontWeight: '800' },
+  threadName: { fontSize: 14, color: '#1F2937', flex: 1, fontFamily: 'Inter_600SemiBold' },
+  threadTime: { fontSize: 12, color: '#9A9A9A', flexShrink: 0, fontFamily: 'Inter_400Regular' },
 
-  threadTime: { fontSize: 11, color: '#AAAAAA', flexShrink: 0 },
-  threadTimeUnread: { color: BLUE, fontWeight: '600' },
+  threadBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  threadPreview: { fontSize: 13.5, color: '#8E8E8E', flex: 1, fontFamily: 'Inter_400Regular' },
 
-  threadPreview: { fontSize: 13, color: '#AAAAAA' },
-  threadPreviewUnread: { color: '#111111', fontWeight: '600' },
+  unreadBadge: {
+    minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5,
+    backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  },
+  unreadBadgeText: { color: '#FFFFFF', fontSize: 11, fontFamily: 'Inter_700Bold' },
 });

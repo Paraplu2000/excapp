@@ -1,7 +1,23 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx expo *)"
+      "Bash(npx expo *)",
+      "Bash(npx tsc *)",
+      "Bash(git stash *)",
+      "WebFetch(domain:docs.expo.dev)",
+      "WebFetch(domain:expo.dev)",
+      "Bash(rm src/lib/stream.ts src/mocks/NativeStreamVideoThumbnail.js)",
+      "Bash(rmdir src/mocks)",
+      "Bash(npm install *)",
+      "Bash(git add *)",
+      "Bash(git config *)",
+      "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\(JSON.stringify\\(p.dependencies,null,2\\)\\)\")",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/react-native-reanimated/package.json'\\).version\\)\")",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/react-native/package.json'\\).version\\)\")",
+      "Bash(npx expo-doctor@latest)",
+      "Bash(ls -la .env*)",
+      "Bash(grep -rn \"EXPO_PUBLIC_SUPABASE\" . --include=\"*.env*\")",
+      "Bash(grep -n \"SUPABASE\" app.json)"
     ]
   }
 }
