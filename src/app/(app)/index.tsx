@@ -33,6 +33,9 @@ type Professional = {
   photo: string;
   coordinate: { latitude: number; longitude: number } | null;
   routePoints?: { latitude: number; longitude: number }[];
+  rate: number | null;
+  languages: string[];
+  tags: string[];
 };
 
 type Notif = {
@@ -53,6 +56,14 @@ function BellIcon({ size = 22, color = '#111111' }: { size?: number; color?: str
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
       <Path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z" />
+    </Svg>
+  );
+}
+
+function FilterIcon({ size = 18, color = '#4B5563' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 7h16M7 12h10M10 17h4" stroke={color} strokeWidth={2} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -114,6 +125,11 @@ export default function HomeScreen() {
   const [unread, setUnread] = useState(0);
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [fAvailableNow, setFAvailableNow] = useState(false);
+  const [fMinRating, setFMinRating] = useState<number | null>(null);
+  const [fMaxRate, setFMaxRate] = useState<number | null>(null);
+  const [fLanguages, setFLanguages] = useState<string[]>([]);
   const router = useRouter();
   const { user, professionalId, dbProfile, profile } = useAuth();
 
@@ -198,18 +214,24 @@ export default function HomeScreen() {
     setLoading(true);
     const { data } = await supabase
       .from('professionals')
-      .select('id, name, role, category, location, availability, photo_url, rating, lat, lng, route_points')
+      .select('id, name, role, category, location, availability, photo_url, rating, lat, lng, route_points, day_rate, session_rate, languages, specialisms, services')
       .order('created_at', { ascending: false });
     if (data) {
-      setProfessionals(data.map((p) => ({
-        id: p.id, name: p.name ?? '', role: p.role ?? '', category: p.category ?? '',
-        location: p.location ?? '', availability: p.availability ?? '',
-        availableNow: p.availability === 'Available now',
-        rating: p.rating ? String(p.rating) : '—',
-        photo: p.photo_url ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name ?? 'P')}&background=111111&color=fff&size=128`,
-        coordinate: p.lat && p.lng ? { latitude: p.lat, longitude: p.lng } : null,
-        routePoints: p.route_points ?? undefined,
-      })));
+      setProfessionals(data.map((p) => {
+        const rateMatch = /(\d+)/.exec(p.day_rate ?? p.session_rate ?? '');
+        return {
+          id: p.id, name: p.name ?? '', role: p.role ?? '', category: p.category ?? '',
+          location: p.location ?? '', availability: p.availability ?? '',
+          availableNow: p.availability === 'Available now',
+          rating: p.rating ? String(p.rating) : '—',
+          photo: p.photo_url ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name ?? 'P')}&background=111111&color=fff&size=128`,
+          coordinate: p.lat && p.lng ? { latitude: p.lat, longitude: p.lng } : null,
+          routePoints: p.route_points ?? undefined,
+          rate: rateMatch ? parseInt(rateMatch[1], 10) : null,
+          languages: p.languages ?? [],
+          tags: [...(p.specialisms ?? []), ...(p.services ?? [])],
+        };
+      }));
     }
     setLoading(false);
   }
@@ -274,12 +296,20 @@ export default function HomeScreen() {
 
   const filtered = professionals.filter((p) => {
     const matchesChip = activeChip === 'All' || p.category === activeChip;
+    const q = search.toLowerCase();
     const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.role.toLowerCase().includes(search.toLowerCase()) ||
-      p.location.toLowerCase().includes(search.toLowerCase());
-    return matchesChip && matchesSearch;
+      p.name.toLowerCase().includes(q) ||
+      p.role.toLowerCase().includes(q) ||
+      p.location.toLowerCase().includes(q) ||
+      p.tags.some((t) => t.toLowerCase().includes(q));
+    const matchesAvail = !fAvailableNow || p.availableNow;
+    const matchesRating = fMinRating == null || (parseFloat(p.rating) || 0) >= fMinRating;
+    const matchesRate = fMaxRate == null || (p.rate != null && p.rate <= fMaxRate);
+    const matchesLang = fLanguages.length === 0 || fLanguages.some((l) => p.languages.includes(l));
+    return matchesChip && matchesSearch && matchesAvail && matchesRating && matchesRate && matchesLang;
   });
+
+  const filtersActive = fAvailableNow || fMinRating != null || fMaxRate != null || fLanguages.length > 0;
 
   const notifPan = useMemo(
     () => PanResponder.create({
@@ -300,8 +330,8 @@ export default function HomeScreen() {
         <ProfessionalMap professionals={filtered.filter(p => p.coordinate !== null) as any} />
       </View>
 
-      {/* Floating UI over the map */}
-      <View style={s.overlay} pointerEvents="box-none">
+      {/* Top controls — a normal layer that only covers its own area */}
+      <View style={s.topOverlay}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity
@@ -339,6 +369,10 @@ export default function HomeScreen() {
               <Text style={s.clearBtn}>✕</Text>
             </TouchableOpacity>
           )}
+          <TouchableOpacity style={s.filterBtn} onPress={() => setFilterOpen(true)} hitSlop={8} activeOpacity={0.7}>
+            <FilterIcon />
+            {filtersActive && <View style={s.filterDot} />}
+          </TouchableOpacity>
         </View>
 
         {/* Category chips */}
@@ -350,9 +384,10 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
 
-        <View style={{ flex: 1 }} pointerEvents="box-none" />
+      </View>
 
-        {/* Bottom floating professional cards */}
+      {/* Bottom floating professional cards — separate layer */}
+      <View style={s.bottomOverlay}>
         {loading ? (
           <View style={s.bottomCenter}><ActivityIndicator color="#111111" /></View>
         ) : filtered.length === 0 ? (
@@ -387,9 +422,85 @@ export default function HomeScreen() {
         )}
       </View>
 
-      {/* Notification panel */}
-      <Modal visible={panelOpen} animationType="slide" transparent onRequestClose={() => setPanelOpen(false)}>
-        <View style={np.overlay}>
+      {/* Filters sheet — plain view, not Modal (Modal is unreliable on web) */}
+      {filterOpen && (
+        <View style={np.overlayFill}>
+          <TouchableOpacity style={np.backdrop} activeOpacity={1} onPress={() => setFilterOpen(false)} />
+          <View style={np.sheet}>
+            <View style={np.handle} />
+            <View style={np.titleRow}>
+              <Text style={np.title}>Filters</Text>
+              {filtersActive && (
+                <TouchableOpacity onPress={() => { setFAvailableNow(false); setFMinRating(null); setFMaxRate(null); setFLanguages([]); }}>
+                  <Text style={np.clearAll}>Reset</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <Text style={fm.label}>AVAILABILITY</Text>
+            <TouchableOpacity
+              style={[fm.option, fAvailableNow && fm.optionActive]}
+              onPress={() => setFAvailableNow((v) => !v)}
+              activeOpacity={0.8}>
+              <Text style={[fm.optionText, fAvailableNow && fm.optionTextActive]}>Available now only</Text>
+            </TouchableOpacity>
+
+            <Text style={fm.label}>MINIMUM RATING</Text>
+            <View style={fm.row}>
+              {[null, 4, 4.5].map((r) => (
+                <TouchableOpacity
+                  key={String(r)}
+                  style={[fm.chip, fMinRating === r && fm.chipActive]}
+                  onPress={() => setFMinRating(r)}
+                  activeOpacity={0.8}>
+                  <Text style={[fm.chipText, fMinRating === r && fm.chipTextActive]}>
+                    {r == null ? 'Any' : `★ ${r}+`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={fm.label}>MAX RATE</Text>
+            <View style={fm.row}>
+              {[null, 100, 150, 250].map((r) => (
+                <TouchableOpacity
+                  key={String(r)}
+                  style={[fm.chip, fMaxRate === r && fm.chipActive]}
+                  onPress={() => setFMaxRate(r)}
+                  activeOpacity={0.8}>
+                  <Text style={[fm.chipText, fMaxRate === r && fm.chipTextActive]}>
+                    {r == null ? 'Any' : `≤ €${r}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={fm.label}>LANGUAGES</Text>
+            <View style={[fm.row, { flexWrap: 'wrap' }]}>
+              {['English', 'Dutch', 'French', 'German', 'Spanish'].map((lang) => {
+                const active = fLanguages.includes(lang);
+                return (
+                  <TouchableOpacity
+                    key={lang}
+                    style={[fm.chip, active && fm.chipActive]}
+                    onPress={() => setFLanguages((prev) => active ? prev.filter((l) => l !== lang) : [...prev, lang])}
+                    activeOpacity={0.8}>
+                    <Text style={[fm.chipText, active && fm.chipTextActive]}>{lang}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity style={fm.applyBtn} onPress={() => setFilterOpen(false)} activeOpacity={0.85}>
+              <Text style={fm.applyText}>Show {filtered.length} professional{filtered.length === 1 ? '' : 's'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Notification panel — plain view, not Modal (Modal is unreliable on web) */}
+      {panelOpen && (
+        <View style={np.overlayFill}>
           <TouchableOpacity style={np.backdrop} activeOpacity={1} onPress={() => setPanelOpen(false)} />
           <View style={np.sheet} {...notifPan.panHandlers}>
             <TouchableOpacity onPress={() => setPanelOpen(false)} activeOpacity={1}>
@@ -444,7 +555,7 @@ export default function HomeScreen() {
             )}
           </View>
         </View>
-      </Modal>
+      )}
     </View>
   );
 }
@@ -452,7 +563,8 @@ export default function HomeScreen() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F5F5' },
 
-  overlay: { flex: 1, paddingTop: 56 },
+  topOverlay: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 56 },
+  bottomOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0 },
 
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
   brand: { fontSize: 19, fontFamily: 'Lora_700Bold', color: '#101828', letterSpacing: -0.2 },
@@ -523,10 +635,38 @@ const s = StyleSheet.create({
   bBtnText: { color: '#FFFFFF', fontSize: 12.5, fontFamily: 'Inter_600SemiBold' },
   bMeta: { fontSize: 11.5, color: '#9CA3AF', marginTop: 9, fontFamily: 'Inter_400Regular' },
   bEmptyText: { fontSize: 13, color: '#999999', textAlign: 'center', fontFamily: 'Inter_400Regular' },
+
+  filterBtn: { paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: '#E5E7EB' },
+  filterDot: {
+    position: 'absolute', top: -2, right: -4,
+    width: 8, height: 8, borderRadius: 4, backgroundColor: '#C8932A',
+  },
+});
+
+const fm = StyleSheet.create({
+  label: { fontSize: 10, fontWeight: '700', fontFamily: 'Inter_700Bold', letterSpacing: 2, color: '#AAAAAA', marginBottom: 10, marginTop: 6 },
+  option: {
+    borderWidth: 1, borderColor: '#EBEBEB', borderRadius: 12,
+    paddingVertical: 13, paddingHorizontal: 14, marginBottom: 16, backgroundColor: '#F9F9F9',
+  },
+  optionActive: { borderColor: '#101828', backgroundColor: '#F1F3F7' },
+  optionText: { fontSize: 14, color: '#666666', fontFamily: 'Inter_500Medium' },
+  optionTextActive: { color: '#101828', fontFamily: 'Inter_600SemiBold' },
+  row: { flexDirection: 'row', gap: 8, marginBottom: 20 },
+  chip: {
+    borderWidth: 1, borderColor: '#EBEBEB', borderRadius: 18,
+    paddingHorizontal: 16, paddingVertical: 9, backgroundColor: '#F9F9F9',
+  },
+  chipActive: { backgroundColor: '#101828', borderColor: '#101828' },
+  chipText: { fontSize: 13, color: '#666666', fontFamily: 'Inter_500Medium' },
+  chipTextActive: { color: '#FFFFFF', fontFamily: 'Inter_600SemiBold' },
+  applyBtn: { backgroundColor: '#101828', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  applyText: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Inter_600SemiBold' },
 });
 
 const np = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
+  overlayFill: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 1000, elevation: 1000 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, paddingTop: 16, maxHeight: '85%' },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#DDDDDD', alignSelf: 'center', marginBottom: 20 },

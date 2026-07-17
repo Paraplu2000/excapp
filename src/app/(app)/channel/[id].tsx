@@ -604,7 +604,7 @@ const s = StyleSheet.create({
   msgRowMine: { justifyContent: 'flex-end' },
   msgRowTheirs: { justifyContent: 'flex-start' },
 
-  bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
+  bubble: { maxWidth: '88%', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
   bubbleMine: { backgroundColor: '#111111', borderBottomRightRadius: 4 },
   bubbleTheirs: { backgroundColor: '#FFFFFF', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: '#EBEBEB' },
 
@@ -625,19 +625,19 @@ const s = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 6, gap: 6,
   },
   input: {
-    flex: 1, backgroundColor: '#F5F5F5', borderRadius: 18,
-    paddingHorizontal: 14, paddingVertical: 8, minHeight: 36,
-    fontSize: 14, color: '#111111', maxHeight: 100,
+    flex: 1, backgroundColor: '#F5F5F5', borderRadius: 15,
+    paddingHorizontal: 13, paddingVertical: 5, minHeight: 30,
+    fontSize: 13.5, color: '#111111', maxHeight: 90,
     borderWidth: 1, borderColor: '#EBEBEB',
   },
   sendBtn: {
-    width: 34, height: 34, borderRadius: 17, marginBottom: 1,
+    width: 30, height: 30, borderRadius: 15, marginBottom: 1,
     backgroundColor: '#111111', alignItems: 'center', justifyContent: 'center',
   },
   sendBtnDisabled: { backgroundColor: '#CCCCCC' },
-  sendBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginTop: -1 },
+  sendBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', marginTop: -1 },
 
-  attachBtn: { width: 32, height: 36, alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 30, height: 32, alignItems: 'center', justifyContent: 'center' },
   attachBtnText: { fontSize: 19 },
   attachBtnRecording: { backgroundColor: '#FEE2E2', borderRadius: 20 },
   audioLabel: { fontSize: 14, flexShrink: 1 },
