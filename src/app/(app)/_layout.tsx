@@ -131,7 +131,7 @@ function AppLayoutInner() {
           title: 'Home',
           tabBarIcon: ({ color, focused }) => (
             <TabIconWrap focused={focused}>
-              <HomeIcon color={focused ? '#FFFFFF' : color} size={20} />
+              <HomeIcon color={focused ? '#FFFFFF' : (color as string)} size={20} />
             </TabIconWrap>
           ),
         }}
@@ -142,7 +142,7 @@ function AppLayoutInner() {
           title: 'Discover',
           tabBarIcon: ({ color, focused }) => (
             <TabIconWrap focused={focused}>
-              <SearchIcon color={focused ? '#FFFFFF' : color} size={20} />
+              <SearchIcon color={focused ? '#FFFFFF' : (color as string)} size={20} />
             </TabIconWrap>
           ),
         }}
@@ -153,7 +153,7 @@ function AppLayoutInner() {
           title: 'Bookings',
           tabBarIcon: ({ color, focused }) => (
             <TabIconWrap focused={focused}>
-              <BookingsIcon color={focused ? '#FFFFFF' : color} size={20} />
+              <BookingsIcon color={focused ? '#FFFFFF' : (color as string)} size={20} />
             </TabIconWrap>
           ),
         }}
@@ -164,7 +164,7 @@ function AppLayoutInner() {
           title: 'Messages',
           tabBarIcon: ({ color, focused }) => (
             <TabIconWrap focused={focused || inChannel}>
-              <MessagesTabIcon color={focused || inChannel ? '#FFFFFF' : color} size={20} focused={focused || inChannel} />
+              <MessagesTabIcon color={focused || inChannel ? '#FFFFFF' : (color as string)} size={20} focused={focused || inChannel} />
             </TabIconWrap>
           ),
         }}
@@ -175,7 +175,7 @@ function AppLayoutInner() {
           title: 'Profile',
           tabBarIcon: ({ color, focused }) => (
             <TabIconWrap focused={focused}>
-              <ProfileIcon color={focused ? '#FFFFFF' : color} size={20} />
+              <ProfileIcon color={focused ? '#FFFFFF' : (color as string)} size={20} />
             </TabIconWrap>
           ),
         }}

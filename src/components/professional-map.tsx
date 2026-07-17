@@ -99,7 +99,7 @@ export default function ProfessionalMap({ professionals }: Props) {
     <View style={s.container}>
       <MapView
         ref={mapRef}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
         initialRegion={fitRegion(professionals)}
         onMapReady={() => setReady(true)}
