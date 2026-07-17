@@ -16,11 +16,11 @@ Notifications.setNotificationHandler({
 export async function registerForPushNotificationsAsync(userId: string): Promise<void> {
   if (!Device.isDevice) return;
 
-  const { status: existing } = await Notifications.getPermissionsAsync();
+  const { status: existing } = await Notifications.getPermissionsAsync() as { status: string };
   let finalStatus = existing;
 
   if (existing !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
+    const { status } = await Notifications.requestPermissionsAsync() as { status: string };
     finalStatus = status;
   }
 
