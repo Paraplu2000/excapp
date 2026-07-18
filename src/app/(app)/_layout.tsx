@@ -183,6 +183,7 @@ function AppLayoutInner() {
       <Tabs.Screen name="professional/[id]" options={{ href: null }} />
       <Tabs.Screen name="booking/[id]" options={{ href: null }} />
       <Tabs.Screen name="channel/[id]" options={{ href: null }} />
+      <Tabs.Screen name="new-message" options={{ href: null }} />
     </Tabs>
   );
 }

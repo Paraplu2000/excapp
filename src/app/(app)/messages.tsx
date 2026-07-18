@@ -209,7 +209,7 @@ export default function MessagesScreen() {
     <View style={s.container}>
       <View style={s.header}>
         <Text style={s.title}>Messages</Text>
-        <TouchableOpacity style={s.composeBtn} activeOpacity={0.8} onPress={() => router.push('/' as any)}>
+        <TouchableOpacity style={s.composeBtn} activeOpacity={0.8} onPress={() => router.push('/new-message' as any)}>
           <PlusIcon />
         </TouchableOpacity>
       </View>
