@@ -57,6 +57,10 @@ function formatDateRange(start: string | null, end: string | null): string {
 export default function BookingDetail() {
   const { id, type } = useLocalSearchParams<{ id: string; type: string }>();
   const router = useRouter();
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.navigate('/bookings' as any);
+  }
   const { user } = useAuth();
 
   const isMine = type === 'mine';
@@ -233,7 +237,7 @@ export default function BookingDetail() {
   if (loading) {
     return (
       <View style={s.container}>
-        <TouchableOpacity style={s.backBtn} onPress={() => router.navigate('/bookings' as any)}>
+        <TouchableOpacity style={s.backBtn} onPress={goBack}>
           <Text style={s.backText}>← Back</Text>
         </TouchableOpacity>
         <View style={s.center}>
@@ -246,7 +250,7 @@ export default function BookingDetail() {
   if (!booking) {
     return (
       <View style={s.container}>
-        <TouchableOpacity style={s.backBtn} onPress={() => router.navigate('/bookings' as any)}>
+        <TouchableOpacity style={s.backBtn} onPress={goBack}>
           <Text style={s.backText}>← Back</Text>
         </TouchableOpacity>
         <View style={s.center}>
@@ -264,7 +268,7 @@ export default function BookingDetail() {
 
   return (
     <View style={s.container}>
-      <TouchableOpacity style={s.backBtn} onPress={() => router.navigate('/bookings' as any)}>
+      <TouchableOpacity style={s.backBtn} onPress={goBack}>
         <Text style={s.backText}>← Back</Text>
       </TouchableOpacity>
 

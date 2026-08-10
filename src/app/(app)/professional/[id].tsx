@@ -110,6 +110,10 @@ function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
 export default function ProfessionalProfile() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.navigate('/' as any);
+  }
   const { user, dbProfile } = useAuth();
   const [professional, setProfessional] = useState<DbProfessional | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -223,7 +227,7 @@ export default function ProfessionalProfile() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: 60 }}>
-        <TouchableOpacity style={s.floatBack} onPress={() => router.navigate('/' as any)}>
+        <TouchableOpacity style={s.floatBack} onPress={goBack}>
           <Text style={s.floatBackText}>←</Text>
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -236,7 +240,7 @@ export default function ProfessionalProfile() {
   if (notFound || !professional) {
     return (
       <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: 60 }}>
-        <TouchableOpacity style={s.floatBack} onPress={() => router.navigate('/' as any)}>
+        <TouchableOpacity style={s.floatBack} onPress={goBack}>
           <Text style={s.floatBackText}>←</Text>
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -285,7 +289,7 @@ export default function ProfessionalProfile() {
             )}
             <TouchableOpacity
               style={s.headerBtn}
-              onPress={() => router.navigate('/' as any)}
+              onPress={goBack}
               activeOpacity={0.85}>
               <Text style={s.headerBtnText}>←</Text>
             </TouchableOpacity>

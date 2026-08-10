@@ -104,6 +104,7 @@ function AppLayoutInner() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarStyle: {

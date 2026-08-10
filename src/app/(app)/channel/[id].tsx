@@ -137,6 +137,10 @@ type Conversation = {
 export default function ChannelScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.navigate('/messages' as any);
+  }
   const { user } = useAuth();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -426,7 +430,7 @@ export default function ChannelScreen() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
       {/* Header */}
       <View style={s.header}>
-        <TouchableOpacity onPress={() => router.navigate('/messages' as any)} hitSlop={12} style={s.backBtn}>
+        <TouchableOpacity onPress={goBack} hitSlop={12} style={s.backBtn}>
           <Text style={s.back}>←</Text>
         </TouchableOpacity>
         <TouchableOpacity
